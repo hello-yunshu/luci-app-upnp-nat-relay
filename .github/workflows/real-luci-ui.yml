@@ -134,11 +134,14 @@ jobs:
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          # 容器使用独立网络命名空间（bridge），只把 uhttpd 端口发布到
+          # 容器使用独立网络命名空间（自定义 bridge），只把 uhttpd 端口发布到
           # runner 的 127.0.0.1；不再沿用 host 网络。
-          # 仍需用只含 loopback 的 network 配置覆盖默认 lan/br-lan：否则 netifd
-          # 会把 docker 分配的 eth0 纳管进 br-lan 并改成 192.168.1.1，
-          # 发布端口随之失效。firewall 覆盖为全 ACCEPT，避免容器内防火墙拦截。
+          # 关键点：OpenWrt 的 netifd 会和 docker 抢 eth0。这里给容器固定 IP，
+          # 并把同一地址写进 OpenWrt 的 network 配置，netifd 配置完成后 eth0
+          # 仍然 up（否则 docker publish 的 DNAT 没有可达目标，host 侧只会收到
+          # connection reset）。firewall 覆盖为全 ACCEPT，避免容器内拦截。
+          docker network inspect upnp-ui-gate-net >/dev/null 2>&1 ||
+            docker network create --driver bridge --subnet 172.30.0.0/24 upnp-ui-gate-net
           cfg="$RUNNER_TEMP/upnp-ui-config"
           mkdir -p "$cfg"
           cat > "$cfg/network" <<'EOF'
@@ -147,6 +150,13 @@ jobs:
               option proto 'static'
               option ipaddr '127.0.0.1'
               option netmask '255.0.0.0'
+
+          config interface 'lan'
+              option device 'eth0'
+              option proto 'static'
+              option ipaddr '172.30.0.2'
+              option netmask '255.255.255.0'
+              option gateway '172.30.0.1'
           EOF
           cat > "$cfg/firewall" <<'EOF'
           config defaults
@@ -156,18 +166,32 @@ jobs:
               option syn_flood '0'
           EOF
           docker run -d --name upnp-ui-gate \
-            --network bridge \
+            --network upnp-ui-gate-net \
+            --ip 172.30.0.2 \
             -p 127.0.0.1:18083:18083 \
             --cap-add=NET_ADMIN \
             -v "$cfg/network:/etc/config/network:ro" \
             -v "$cfg/firewall:/etc/config/firewall:ro" \
             upnp-ui-gate:24.10.8 /sbin/init
-          for _ in $(seq 1 30); do
-            docker exec upnp-ui-gate true 2>/dev/null && exit 0
+          # 等 netifd 把 network 配置应用完，再确认 eth0 地址没有被它清掉。
+          for _ in $(seq 1 15); do
+            docker exec upnp-ui-gate true 2>/dev/null && break
             sleep 2
           done
-          echo 'OpenWrt container did not start' >&2
-          exit 1
+          sleep 12
+          ok=0
+          for _ in $(seq 1 30); do
+            if docker exec upnp-ui-gate sh -c 'ip -4 addr show eth0 2>/dev/null | grep -q "172.30.0.2"' 2>/dev/null; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" != 1 ]; then
+            echo 'eth0 did not keep the pinned address 172.30.0.2; docker publish cannot reach the container' >&2
+            docker exec upnp-ui-gate ip addr 2>/dev/null || true
+            exit 1
+          fi
       - name: Verify baked-in LuCI runtime and dependencies
         timeout-minutes: 5
         run: |
@@ -255,4 +279,6 @@ jobs:
           if-no-files-found: warn
       - name: Remove disposable OpenWrt container
         if: always()
-        run: docker rm -f upnp-ui-gate || true
+        run: |
+          docker rm -f upnp-ui-gate || true
+          docker network rm upnp-ui-gate-net || true
