@@ -126,9 +126,17 @@ jobs:
               option forward 'ACCEPT'
               option syn_flood '0'
           EOF
+          # resolv.conf 也用只读挂载固定住：OpenWrt 的 netifd/dnsmasq 会把它
+          # 改写成指向容器内已停用的 dnsmasq，导致 opkg 解析失败（wget 4）。
+          cat > "$cfg/resolv.conf" <<'EOF'
+          nameserver 127.0.0.11
+          nameserver 1.1.1.1
+          nameserver 8.8.8.8
+          EOF
           docker run -d --name upnp-ui-gate -p 127.0.0.1:18083:18083 --cap-add=NET_ADMIN \
             -v "$cfg/network:/etc/config/network:ro" \
             -v "$cfg/firewall:/etc/config/firewall:ro" \
+            -v "$cfg/resolv.conf:/etc/resolv.conf:ro" \
             openwrt/rootfs:x86_64-24.10.8 /sbin/init
           for _ in $(seq 1 30); do
             docker exec upnp-ui-gate true 2>/dev/null && exit 0
@@ -140,14 +148,19 @@ jobs:
         timeout-minutes: 25
         run: |
           set -euo pipefail
-          # 容器只有 loopback 配置，dnsmasq 会把 /etc/resolv.conf 改成指向自己却
-          # 无人可转发，opkg 因此报 wget returned 4。这里停掉 dnsmasq 并写入
-          # Docker 内置解析器（127.0.0.11），让容器能访问 downloads.openwrt.org。
+          # 容器只有 loopback 配置，dnsmasq 无人可转发，先停掉它，避免抢 DNS。
           docker exec upnp-ui-gate sh -c '
             /etc/init.d/dnsmasq stop 2>/dev/null || true
-            printf "nameserver 127.0.0.11\nnameserver 1.1.1.1\n" > /etc/resolv.conf
             cat /etc/resolv.conf
+            ip route || true
           '
+          docker exec upnp-ui-gate sh -c '
+            wget -q -O /dev/null https://downloads.openwrt.org/ && echo NET_OK
+          ' || {
+            echo '::error::OpenWrt container cannot reach downloads.openwrt.org'
+            docker exec upnp-ui-gate ip route || true
+            exit 1
+          }
           start_opkg_task() {
             local task="$1"
             case "$task" in
