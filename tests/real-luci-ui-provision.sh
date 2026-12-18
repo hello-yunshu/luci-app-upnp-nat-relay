@@ -24,6 +24,7 @@ fi
 
 VERSION="$(cat "$ROOT/VERSION")"
 RELEASE="$(sed -n 's/^PKG_RELEASE:=//p' "$PKG/Makefile" | head -n1)"
+docker exec "$CONTAINER" mkdir -p /var/run /var/lock /var/state
 docker exec "$CONTAINER" sh -c "
 	set -eu
 	chmod +x /usr/bin/upnp-nat-relay /usr/libexec/rpcd/upnp_nat_relay /etc/init.d/upnp_nat_relay
@@ -35,26 +36,45 @@ docker exec "$CONTAINER" sh -c "
 	# 容器在独立 bridge 网络里，端口通过 docker publish 映射到宿主机 127.0.0.1；
 	# 容器内必须监听 0.0.0.0，只监听 127.0.0.1 时发布端口不可达。
 	uci set uhttpd.main.listen_http='0.0.0.0:$PORT'
-	uci set uhttpd.main.listen_https=''
+	uci -q delete uhttpd.main.listen_https
 	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci set luci.main.lang='$LANG_CODE'
 	uci commit uhttpd
 	uci commit luci
 	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache*
-	/etc/init.d/rpcd restart >/dev/null 2>&1
-	/etc/init.d/uhttpd restart >/dev/null 2>&1
+	/etc/init.d/firewall stop 2>/dev/null || true
+	/etc/init.d/rpcd restart
+	/etc/init.d/uhttpd restart
 "
 
 HASH="$(docker exec "$CONTAINER" openssl passwd -6 -salt upnp-ui-gate "${UPNP_UI_PASSWORD:-upnp-gate}")"
 docker exec "$CONTAINER" sh -c "sed -i 's|^root:[^:]*:|root:$HASH:|' /etc/shadow"
 
-for _ in $(seq 1 20); do
+status=""
+for _ in $(seq 1 30); do
 	status="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/cgi-bin/luci/" 2>/dev/null || true)"
-	if [ "$status" = 200 ] || [ "$status" = 302 ] || [ "$status" = 403 ]; then
-		break
-	fi
+	case "$status" in
+		200|302|403) break ;;
+	esac
 	sleep 1
 done
+
+case "$status" in
+	200|302|403) ;;
+	*)
+		echo "LuCI is not reachable on 127.0.0.1:$PORT (last HTTP status: '${status:-none}')" >&2
+		docker exec "$CONTAINER" sh -c '
+			echo "--- logread ---"; logread | tail -80
+			echo "--- ps ---"; ps w
+			echo "--- listening sockets (tcp/tcp6) ---"; cat /proc/net/tcp /proc/net/tcp6
+			echo "--- in-container curl ---"; curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:18083/cgi-bin/luci/ || true
+			echo "--- uci show uhttpd ---"; uci show uhttpd
+			echo "--- ip addr/route ---"; ip addr; ip route
+			echo "--- nft ruleset ---"; nft list ruleset | head -100
+		' >&2 || true
+		exit 1
+		;;
+esac
 
 rpc_status="$(docker exec "$CONTAINER" ubus call upnp_nat_relay status '{}' 2>/dev/null || true)"
 if [ -z "$rpc_status" ]; then
