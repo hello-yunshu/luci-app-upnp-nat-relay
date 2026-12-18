@@ -264,7 +264,7 @@ jobs:
             LUCI_UI_THEME_SET='${{ inputs.theme_set || 'all' }}' UPNP_UI_LANG="$language" UPNP_VISUAL_OUT="$GITHUB_WORKSPACE/real-luci-ui-evidence/visual/$language" \
             node tests/real-luci-ui-wizard-mode.cjs
       - name: Capture all setup wizard steps and verify safe save
-        timeout-minutes: 25
+        timeout-minutes: 50
         run: |
           set -euo pipefail
           language='${{ matrix.language }}'

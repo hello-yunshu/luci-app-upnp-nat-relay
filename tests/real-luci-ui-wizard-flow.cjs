@@ -149,6 +149,8 @@ async function captureStep(page, theme, viewport, step) {
 	report.rows.push(row);
 	if (errors.length) report.errors.push(row);
 	fs.writeFileSync(path.join(output, `report-${language}.json`), JSON.stringify(report, null, 2) + '\n');
+	if (report.rows.length % 100 === 0)
+		console.log('WIZARD_FLOW_PROGRESS ' + JSON.stringify({ rows: report.rows.length, theme: theme.id, viewport: key, step }));
 	if (errors.length) throw new Error(`${theme.id} ${key} step ${step}: ${errors.join(', ')}`);
 }
 
