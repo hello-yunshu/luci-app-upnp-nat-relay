@@ -1,6 +1,7 @@
 #!/bin/sh
 
-PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+# OpenWrt 的系统路径优先，测试可通过 PREFIX 把桩件放到最前面。
+PATH="${UPNP_NAT_RELAY_PATH_PREFIX:+${UPNP_NAT_RELAY_PATH_PREFIX}:}/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 export PATH
 
 SCRIPT_VERSION="@PKG_VERSION@"

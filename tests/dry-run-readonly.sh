@@ -68,7 +68,8 @@ run_daemon() {
 	rm -rf "$2" "$TMP/calls" "$TMP/batch"
 	mkdir -p "$2"
 	: > "$TMP/calls"
-	env PATH="$TMP/bin:$PATH" \
+	env UPNP_NAT_RELAY_PATH_PREFIX="$TMP/bin" \
+		PATH="$TMP/bin:$PATH" \
 		UCI_DUMP="$1" \
 		NFT_CALLS="$TMP/calls" \
 		NFT_BATCH="$TMP/batch" \
