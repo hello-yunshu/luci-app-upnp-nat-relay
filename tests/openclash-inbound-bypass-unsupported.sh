@@ -119,4 +119,14 @@ if grep -Eq 'nft (add|delete) element inet fw4 localnetwork([[:space:]]|$)|openc
 	exit 1
 fi
 
+# 清理/回滚只能删除本插件规则，不得用整份备份覆盖 /etc/config/openclash。
+if grep -Eq 'cp[[:space:]].*OPENCLASH_BACKUP|backup_restored' "$RELAY"; then
+	echo 'FAIL: relay still restores the whole OpenClash config from a backup' >&2
+	exit 1
+fi
+if ! grep -q 'openclash_remove_plugin_rules' "$RELAY"; then
+	echo 'FAIL: OpenClash cleanup no longer removes plugin-owned rules' >&2
+	exit 1
+fi
+
 echo 'PASS: LuCI hides write/sync RPCs and CLI/rpcd return the same unsupported error without UCI writes'

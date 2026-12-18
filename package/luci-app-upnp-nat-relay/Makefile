@@ -4,7 +4,10 @@ PKG_NAME:=luci-app-upnp-nat-relay
 # 版本号唯一来源是仓库根 VERSION。SDK 构建时 CI 会把该文件复制到包目录内，
 # 源码树内构建则回退到仓库根。两条路径都取不到版本时立即失败：PKG_VERSION 为空
 # 会让 OpenWrt 产出 `Version: 4` 这样的裸 revision 包，直接破坏升级判断。
-PKG_VERSION_FILE:=$(firstword $(wildcard $(dir $(realpath $(lastword $(MAKEFILE_LIST))))VERSION $(dir $(realpath $(lastword $(MAKEFILE_LIST))))../../VERSION))
+# 注意：这里必须用 MAKEFILE_LIST 的**首项**。第 1 行 include 之后末项会是
+# $(TOPDIR)/rules.mk，用它解析会落到 TOPDIR（OpenWrt 树里只有小写 version），
+# 导致 make defconfig 直接报 PKG_VERSION is empty。
+PKG_VERSION_FILE:=$(firstword $(wildcard $(dir $(realpath $(firstword $(MAKEFILE_LIST))))VERSION $(dir $(realpath $(firstword $(MAKEFILE_LIST))))../../VERSION))
 PKG_VERSION:=$(strip $(shell cat $(PKG_VERSION_FILE) 2>/dev/null))
 
 ifeq ($(PKG_VERSION),)

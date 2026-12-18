@@ -1460,13 +1460,9 @@ openclash_apply() {
 }
 
 openclash_rollback() {
-    if [ -f "${OPENCLASH_BACKUP}" ]; then
-        cp "${OPENCLASH_BACKUP}" /etc/config/openclash 2>/dev/null
-        rm -f "${OPENCLASH_BACKUP}" 2>/dev/null
-        rm -f "${STATUS_DIR}/oc_per_mapping_cache.txt" "${STATUS_DIR}/oc_per_mapping_cache.v2.txt" 2>/dev/null
-        printf '{"removed":1,"method":"backup_restored"}\n'
-        return 0
-    fi
+    # 旧版本曾把整份 /etc/config/openclash 备份成 .bak；整份还原会丢掉用户在
+    # 备份之后做的其它改动。现在统一只删除带本插件 comment 的规则，并清掉遗留备份。
+    rm -f "${OPENCLASH_BACKUP}" 2>/dev/null
 
     _or_removed="$(openclash_remove_plugin_rules)"
 
@@ -1860,7 +1856,8 @@ do_sync() {
 
     refresh_openclash_cache
 
-    if [ "$_s_clear_cache" = "1" ]; then
+    # dry-run 下连“清缓存”都不能做：指纹缓存是线上规则状态的一部分。
+    if [ "$_s_clear_cache" = "1" ] && [ "${cfg_dry_run}" != "1" ]; then
         remove_rule_caches
     fi
 
@@ -1961,9 +1958,16 @@ do_sync() {
         _s_failure_count=$((_s_failure_count + 1))
 
         if [ "${cfg_failure_grace_count}" -gt 0 ] && [ "$_s_failure_count" -ge "${cfg_failure_grace_count}" ]; then
-            log_once grace_cleared cleared warn "Failure count (${_s_failure_count}) reached grace count (${cfg_failure_grace_count}), clearing rules"
-            nft_flush_chain
-            _s_failure_count=0
+            if [ "${cfg_dry_run}" = "1" ]; then
+                # dry-run 只读：即使达到失败宽限次数也不能清空线上 DNAT。
+                log_once grace_cleared "dry_run_grace" warn \
+                    "Failure count (${_s_failure_count}) reached grace count (${cfg_failure_grace_count}); dry-run leaves nft rules untouched"
+            else
+                log_once grace_cleared "cleared_${_s_failure_count}" warn \
+                    "Failure count (${_s_failure_count}) reached grace count (${cfg_failure_grace_count}), clearing rules"
+                nft_flush_chain
+                _s_failure_count=0
+            fi
         fi
 
         write_status "$_s_daemon_running" "$_s_timestamp" "failed" "${cfg_backend}" 0 0 0 "$_s_failure_count" "" "" "$_s_last_error"
@@ -2667,12 +2671,18 @@ do_remove_openclash_rule() {
         return 1
     fi
 
-    _ror_result="$(openclash_rollback)"
-    printf '%s\n' "$_ror_result"
-    log_info "OpenClash rule removed"
+    # 只删除本插件写入（带本插件备注）的 lan_ac_traffic 规则，不整份还原备份：
+    # 备份可能包含用户在本插件写入之后手动做的其它 OpenClash 改动，覆盖会丢配置。
+    _ror_removed="$(openclash_remove_plugin_rules)"
+    [ "${_ror_removed:-0}" -ge 1 ] && uci commit openclash 2>/dev/null
 
-    rm -f "${OC_SYNC_TIMESTAMP_FILE}" 2>/dev/null
+    rm -f "${OC_SYNC_TIMESTAMP_FILE}" \
+        "${STATUS_DIR}/oc_per_mapping_cache.txt" \
+        "${STATUS_DIR}/oc_per_mapping_cache.v2.txt" 2>/dev/null
     openclash_write_suggestion_cache "{}"
+    log_info "Removed ${_ror_removed:-0} relay-owned OpenClash rule(s); OpenClash config was not restored from backup"
+
+    printf '{"success":true,"action":"removed_plugin_rules","removed":%d}\n' "${_ror_removed:-0}"
     exec 7>&- 2>/dev/null
 }
 
@@ -2849,7 +2859,7 @@ case "$1" in
         do_sync 1
         ;;
     --dry-run)
-        remove_rule_caches
+        # 预览必须保持只读：不删除任何可被 fast restore 使用的指纹缓存。
         do_dry_run
         ;;
     --generate-openclash-rule)

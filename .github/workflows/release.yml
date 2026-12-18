@@ -203,29 +203,38 @@ jobs:
           set -eu
           expected="${EXPECTED_VERSION}-r${PKG_RELEASE}"
           status=0
+          apk_bin="$(command -v apk 2>/dev/null || true)"
+          if [ -z "$apk_bin" ]; then
+            apk_bin="$(find "$SDKDIR/staging_dir" "$SDKDIR/build_dir" -maxdepth 7 -type f -name apk -perm -u+x 2>/dev/null | head -1)"
+          fi
           for file in "$GITHUB_WORKSPACE"/output/*; do
             [ -f "$file" ] || continue
             name="$(basename "$file")"
             case "$name" in
               *.ipk)
-                if ! command -v ar >/dev/null 2>&1; then
-                  echo "::notice::$name: ar not available, relying on the filename version assertion"
-                  continue
-                fi
-                control="$(ar p "$file" control.tar.gz 2>/dev/null | tar -xzO ./control 2>/dev/null || true)"
+                # 24.10 的 ipk 是 gzip tar（./control.tar.gz），不是 ar 容器；
+                # 老格式 ar 仅作兜底，两种都读不到时必须失败。
+                control="$(tar -xzOf "$file" ./control.tar.gz 2>/dev/null | tar -xzO ./control 2>/dev/null || true)"
                 if [ -z "$control" ]; then
-                  control="$(ar p "$file" control.tar.gz 2>/dev/null | tar -xzO control 2>/dev/null || true)"
+                  control="$(ar p "$file" control.tar.gz 2>/dev/null | tar -xzO ./control 2>/dev/null || true)"
                 fi
                 if [ -z "$control" ]; then
-                  echo "::notice::$name: control archive not readable, relying on the filename version assertion"
+                  echo "::error::$name: cannot read control metadata from the ipk"
+                  status=1
                   continue
                 fi
                 actual="$(printf '%s\n' "$control" | sed -n 's/^Version: //p' | head -1)"
                 ;;
               *.apk)
+                # 25.12 的 apk 是 ADB 容器，只能靠 apk-tools 的 adbdump 读取；
+                # 老式 tar 包仍先试 .PKGINFO。
                 actual="$(tar -xzOf "$file" .PKGINFO 2>/dev/null | sed -n 's/^pkgver = //p' | head -1 || true)"
+                if [ -z "$actual" ] && [ -n "$apk_bin" ]; then
+                  actual="$("$apk_bin" adbdump "$file" 2>/dev/null | sed -n 's/^[[:space:]]*pkgver[: =]*//p' | head -1)"
+                fi
                 if [ -z "$actual" ]; then
-                  echo "::notice::$name: .PKGINFO not readable, relying on the filename version assertion"
+                  echo "::error::$name: cannot read pkgver from the apk (adbdump unavailable)"
+                  status=1
                   continue
                 fi
                 ;;

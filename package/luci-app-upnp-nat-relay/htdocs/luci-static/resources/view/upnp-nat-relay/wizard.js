@@ -738,7 +738,7 @@ return view.extend({
 			));
 
 			s.appendChild(E('div', { 'class': 'alert-message info' },
-				E('p', {}, _('OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it.'))));
+				E('p', {}, _('OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and does not write OpenClash rules or restart it.'))));
 
 		} else if (self.step === 10) {
 			s.appendChild(E('p', {}, _('Review your configuration and enable the service.')));

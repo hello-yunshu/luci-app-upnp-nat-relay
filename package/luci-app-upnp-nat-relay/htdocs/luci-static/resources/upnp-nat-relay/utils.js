@@ -72,8 +72,14 @@ function waitForServiceReady(callStatus, options) {
 }
 
 function requireSuccess(result) {
-	if (!result || result.success !== true)
-		throw new Error(result.error || _('service action failed'));
+	if (!result || result.success !== true) {
+		/* 后端通常同时给 error 代码和 message 文案；只抛代码会让向导只显示
+		 * “setup_interface_failed” 这类不可读的错误。优先展示可读文案。 */
+		var code = result && result.error ? String(result.error) : '';
+		var text = result && result.message ? String(result.message) : '';
+		var message = text && code && text !== code ? text + ' (' + code + ')' : (text || code || _('service action failed'));
+		throw new Error(message);
+	}
 	return result || {};
 }
 

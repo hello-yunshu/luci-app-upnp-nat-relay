@@ -32,7 +32,9 @@ docker exec "$CONTAINER" sh -c "
 		/www/luci-static/resources/upnp-nat-relay/utils.js
 	uci set upnp_nat_relay.main.enabled='0'
 	uci commit upnp_nat_relay
-	uci set uhttpd.main.listen_http='127.0.0.1:$PORT'
+	# 容器在独立 bridge 网络里，端口通过 docker publish 映射到宿主机 127.0.0.1；
+	# 容器内必须监听 0.0.0.0，只监听 127.0.0.1 时发布端口不可达。
+	uci set uhttpd.main.listen_http='0.0.0.0:$PORT'
 	uci set uhttpd.main.listen_https=''
 	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci set luci.main.lang='$LANG_CODE'

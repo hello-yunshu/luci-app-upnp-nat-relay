@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## Unreleased — 下一补丁版本
+
+以下为两轮审计后尚未发布的用户可见变更与构建修复，未合并 main、未打 tag。
+
+### 向导与 OpenClash
+
+- 设置向导不再自动写入 OpenClash 规则，也不再提供“重启 OpenClash”入口；OpenClash 步骤只保存模式选择并说明“不写入规则”，避免出现“成功但未做任何事”的假成功。
+- 诊断页“删除本插件的 OpenClash 规则”只删除 comment 为 `upnp_nat_relay_openclash` 的本插件规则；不再用 `/etc/config/openclash.bak.upnp_nat_relay` 整份覆盖 OpenClash 配置，页面说明与实际行为一致。整份还原的旧路径（`openclash_rollback`）一并移除，遗留备份文件会被清理。
+- 向导/设置页调用失败时优先显示后端返回的 `message` 文案（附错误代码），不再只显示 `setup_interface_failed` 这类不可读代码。
+
+### 只读语义
+
+- `dry_run=1` 完全只读：`--sync` 在失败次数达到 `failure_grace_count` 时不再执行 `nft flush chain`，`--dry-run` 入口也不再删除规则指纹缓存。
+- 新增 `tests/dry-run-grace.sh`：连续 3 次失败在 dry-run 下不得 flush/写缓存，并用 `dry_run=0` 对照组证明该断言能抓到真实的 grace 清理。
+
+### 构建与发布门禁
+
+- 包版本改为从包目录或仓库根的 `VERSION` 解析，不再取 `MAKEFILE_LIST` 末项；修复 OpenWrt 源码树中 `include $(TOPDIR)/rules.mk` 之后读不到包目录版本、`make defconfig` 直接报 `PKG_VERSION is empty` 的问题。
+- `tests/package-version-contract.sh` 改为在真实 include 顺序下评估，并覆盖“TOPDIR 无 VERSION、包目录有 VERSION 必须通过”“两处都没有必须失败”的正反例。
+- `release.yml` 的 ipk/apk 元数据校验改为真实格式解析：ipk 读取 `control.tar.gz`，apk v3 使用 `apk adbdump`；读不到元数据时直接失败，不再按文件名静默放行。
+- UI Gate 依赖改为构建期预置进镜像（`tests/real-luci-ui.Dockerfile`）：运行期容器在独立 bridge 网络、只把 uhttpd 端口发布到宿主机 `127.0.0.1`，不再在容器内联网 `opkg install`。
+- `docs/UI_MATRIX_RUNBOOK.md` 与 `proxy-compatibility.yml` 的说明/版本锁定同步为实际实现。
+
 ## 1.3.17-r4
 
 - 保留 UCI 快照中的多行值，避免后续选项被误解析。

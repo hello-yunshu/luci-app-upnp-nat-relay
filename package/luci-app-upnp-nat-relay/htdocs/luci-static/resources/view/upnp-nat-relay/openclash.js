@@ -97,16 +97,14 @@ return view.extend({
 			o = s.option(form.Button, '_remove_legacy_oc_rule', _('Clean Up Legacy OpenClash Changes'));
 			o.inputtitle = _('Clean Up Legacy OpenClash Changes');
 			o.inputstyle = 'reset';
-			o.description = _('This restores the saved OpenClash backup when available; that replaces the whole persistent OpenClash config with the saved copy. Without a backup, it removes only relay-owned rules. Either operation changes persistent UCI only; running rules may remain until OpenClash applies its configuration through its normal controls.');
+			o.description = _('Removes only the lan_ac_traffic rules written by this plugin (comment upnp_nat_relay_openclash). It does not restore any saved backup and does not touch rules you created yourself. Running OpenClash rules may remain until OpenClash applies its configuration through its normal controls.');
 			o.onclick = function() {
 				return callRemoveOpenclashRule().then(function(result) {
-					if (!result || result.error || (result.method !== 'backup_restored' && result.removed == null)) {
-						ui.addNotification(null, E('p', _('Unable to remove legacy rules:') + ' ' + ((result && result.error) || _('unknown'))), 'error');
+					if (!result || result.success !== true || result.removed == null) {
+						ui.addNotification(null, E('p', _('Unable to remove legacy rules:') + ' ' + ((result && (result.message || result.error)) || _('unknown'))), 'error');
 						return;
 					}
-					var message = result.method === 'backup_restored' ?
-						_('The saved OpenClash config backup was restored. This replaced the persistent config; apply it through OpenClash normal controls if the running rules still need updating.') :
-						_('Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them.').format(result.removed || 0);
+					var message = _('Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them.').format(result.removed || 0);
 					ui.addNotification(null, E('p', message), 'info');
 					utils.reloadSoon(600);
 				}).catch(function(e) {

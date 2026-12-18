@@ -12,52 +12,67 @@ if ! command -v make >/dev/null 2>&1; then
 	exit 77
 fi
 
-# 只取版本解析与断言这一段，放进临时 make 工程里真正执行一次，而不是 grep 文字。
-awk '
-	/^PKG_VERSION_FILE:=/ { copy = 1 }
-	copy { print }
-	copy && /^endif$/ { count++; if (count == 2) exit }
-' "$MAKEFILE" > "$TMP/version.mk"
-grep -q '^PKG_VERSION_FILE:=' "$TMP/version.mk" || {
-	echo 'FAIL: Makefile no longer resolves PKG_VERSION from a version file' >&2
-	exit 1
-}
-cat >> "$TMP/version.mk" <<'EOF'
-
-print-version:
-	@printf '%s\n' '$(PKG_VERSION)'
-EOF
-
 REPO_VERSION="$(cat "$ROOT/VERSION")"
 case "$REPO_VERSION" in
 	[0-9]*.[0-9]*.[0-9]*) ;;
 	*) echo "FAIL: repository VERSION is not x.y.z: $REPO_VERSION" >&2; exit 1 ;;
 esac
 
-# 布局 A：源码树（包目录没有 VERSION，回退到仓库根 VERSION）。
-mkdir -p "$TMP/in-tree/package/luci-app-upnp-nat-relay"
-cp "$TMP/version.mk" "$TMP/in-tree/package/luci-app-upnp-nat-relay/Makefile"
-cp "$ROOT/VERSION" "$TMP/in-tree/VERSION"
-got="$(make -s -C "$TMP/in-tree/package/luci-app-upnp-nat-relay" print-version)"
-if [ "$got" != "$REPO_VERSION" ]; then
-	echo "FAIL: in-tree build resolved version '$got', expected '$REPO_VERSION'" >&2
+# 真实 include 顺序：Makefile 第 1 行是 include $(TOPDIR)/rules.mk。
+# 测试不再抽掉这一行，而是搭一个带 rules.mk/package.mk 的假 TOPDIR，
+# 直接跑真实的包 Makefile（末尾追加 print-version 目标）。
+grep -q '^include $(TOPDIR)/rules.mk$' "$MAKEFILE" || {
+	echo 'FAIL: Makefile no longer includes $(TOPDIR)/rules.mk first' >&2
 	exit 1
-fi
-
-# 布局 B：SDK 构建（CI 把 VERSION 复制进包目录，仓库根不存在）。
-mkdir -p "$TMP/sdk/package/luci-app-upnp-nat-relay"
-cp "$TMP/version.mk" "$TMP/sdk/package/luci-app-upnp-nat-relay/Makefile"
-cp "$ROOT/VERSION" "$TMP/sdk/package/luci-app-upnp-nat-relay/VERSION"
-got="$(make -s -C "$TMP/sdk/package/luci-app-upnp-nat-relay" print-version)"
-if [ "$got" != "$REPO_VERSION" ]; then
-	echo "FAIL: SDK build resolved version '$got', expected '$REPO_VERSION'" >&2
+}
+grep -Fq '$(firstword $(MAKEFILE_LIST))' "$MAKEFILE" || {
+	echo 'FAIL: version path must resolve from the first MAKEFILE_LIST entry, not the last' >&2
 	exit 1
-fi
+}
 
-# 布局 C：两份 VERSION 都不存在时必须失败，不能退化成空版本。
-mkdir -p "$TMP/missing/package/luci-app-upnp-nat-relay"
-cp "$TMP/version.mk" "$TMP/missing/package/luci-app-upnp-nat-relay/Makefile"
-if make -s -C "$TMP/missing/package/luci-app-upnp-nat-relay" print-version >"$TMP/missing.out" 2>&1; then
+# make_pkg_tree <根目录> [package-version] [root-version]
+make_pkg_tree() {
+	_top="$1"
+	mkdir -p "$_top/rules.d" "$_top/package/luci-app-upnp-nat-relay"
+	printf '%s\n' '# stub rules.mk used by the version contract test' > "$_top/rules.mk"
+	printf '%s\n' '# stub package.mk used by the version contract test' > "$_top/rules.d/package.mk"
+	cp "$MAKEFILE" "$_top/package/luci-app-upnp-nat-relay/Makefile"
+	cat >> "$_top/package/luci-app-upnp-nat-relay/Makefile" <<'EOF'
+
+print-version:
+	@printf '%s\n' '$(PKG_VERSION)'
+EOF
+	[ -n "${2:-}" ] && printf '%s\n' "$2" > "$_top/package/luci-app-upnp-nat-relay/VERSION"
+	[ -n "${3:-}" ] && printf '%s\n' "$3" > "$_top/VERSION"
+	return 0
+}
+
+run_version() {
+	make -s -C "$1/package/luci-app-upnp-nat-relay" \
+		TOPDIR="$1" INCLUDE_DIR="$1/rules.d" print-version
+}
+
+# 布局 A：仓库布局（包目录无 VERSION，仓库根有 VERSION）。
+make_pkg_tree "$TMP/repo" '' "$REPO_VERSION"
+got="$(run_version "$TMP/repo")"
+[ "$got" = "$REPO_VERSION" ] || {
+	echo "FAIL: repository layout resolved '$got', expected '$REPO_VERSION'" >&2
+	exit 1
+}
+
+# 布局 B：OpenWrt 源码树/SDK 布局（TOPDIR 只有小写 version，包目录有 VERSION）。
+# 这是审计复现的回归点：TOPDIR 无大写 VERSION 时必须仍能读到包目录 VERSION。
+make_pkg_tree "$TMP/tree" "$REPO_VERSION" ''
+printf '24.10.8\n' > "$TMP/tree/version"
+got="$(run_version "$TMP/tree")"
+[ "$got" = "$REPO_VERSION" ] || {
+	echo "FAIL: OpenWrt-tree layout resolved '$got', expected '$REPO_VERSION' (TOPDIR has only lowercase version)" >&2
+	exit 1
+}
+
+# 布局 C：两处都没有 VERSION 时必须失败，不能退化成空版本。
+make_pkg_tree "$TMP/missing" '' ''
+if run_version "$TMP/missing" >"$TMP/missing.out" 2>&1; then
 	echo 'FAIL: a package with no VERSION file still built' >&2
 	exit 1
 fi
@@ -68,10 +83,8 @@ grep -q 'PKG_VERSION is empty' "$TMP/missing.out" || {
 }
 
 # 布局 D：VERSION 只有一个 revision（历史上的 `Version: 4` 退化）必须失败。
-mkdir -p "$TMP/bare/package/luci-app-upnp-nat-relay"
-cp "$TMP/version.mk" "$TMP/bare/package/luci-app-upnp-nat-relay/Makefile"
-printf '4\n' > "$TMP/bare/package/luci-app-upnp-nat-relay/VERSION"
-if make -s -C "$TMP/bare/package/luci-app-upnp-nat-relay" print-version >"$TMP/bare.out" 2>&1; then
+make_pkg_tree "$TMP/bare" '4' ''
+if run_version "$TMP/bare" >"$TMP/bare.out" 2>&1; then
 	echo 'FAIL: a bare revision was accepted as PKG_VERSION' >&2
 	exit 1
 fi
@@ -101,4 +114,4 @@ grep -q 'Assert artifact metadata carries the full version' "$ROOT/.github/workf
 	exit 1
 }
 
-echo 'PASS: package version resolves from VERSION in both layouts and rejects empty/bare revisions'
+echo 'PASS: version resolves under the real include order (repo root, package dir) and rejects empty/bare revisions'

@@ -1499,14 +1499,11 @@ msgstr "旧版 OpenClash 清理"
 msgid "Clean Up Legacy OpenClash Changes"
 msgstr "清理旧版 OpenClash 改动"
 
-msgid "This restores the saved OpenClash backup when available; that replaces the whole persistent OpenClash config with the saved copy. Without a backup, it removes only relay-owned rules. Either operation changes persistent UCI only; running rules may remain until OpenClash applies its configuration through its normal controls."
-msgstr "如果存在已保存的 OpenClash 备份，此操作会用备份替换整个持久化配置；没有备份时，只移除 relay 所有的规则。两种操作都只改持久化 UCI；运行规则可能继续存在，直到通过 OpenClash 自身的常规控制应用配置。"
+msgid "Removes only the lan_ac_traffic rules written by this plugin (comment upnp_nat_relay_openclash). It does not restore any saved backup and does not touch rules you created yourself. Running OpenClash rules may remain until OpenClash applies its configuration through its normal controls."
+msgstr "只移除本插件写入的 lan_ac_traffic 规则（comment 为 upnp_nat_relay_openclash），不会还原任何备份，也不会改动你自己创建的规则。运行中的 OpenClash 规则可能继续存在，直到通过 OpenClash 自身的常规控制应用配置。"
 
 msgid "Unable to remove legacy rules:"
 msgstr "无法移除旧版规则："
-
-msgid "The saved OpenClash config backup was restored. This replaced the persistent config; apply it through OpenClash normal controls if the running rules still need updating."
-msgstr "已恢复保存的 OpenClash 配置备份，持久化配置已被替换。如果运行规则仍需更新，请通过 OpenClash 自身的常规控制应用配置。"
 
 msgid "Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them."
 msgstr "已从持久化 OpenClash UCI 配置中移除 %d 条 relay 所有的规则。如果运行态仍包含这些规则，请通过 OpenClash 自身的常规控制应用配置。"
@@ -1517,8 +1514,8 @@ msgstr "允许设置流程修改网络与防火墙配置；不会修改 OpenClas
 msgid "Configuration saved, but stopping the service failed:"
 msgstr "配置已保存，但停止服务失败："
 
-msgid "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it."
-msgstr "仅在 OpenClash 运行时规则的范围内兼容：中继只在自己的 nftables 表中写入 DNAT，不会修改 OpenClash 配置，也不会重启它。"
+msgid "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and does not write OpenClash rules or restart it."
+msgstr "仅在 OpenClash 运行时规则的范围内兼容：中继只在自己的 nftables 表中写入 DNAT，不写入 OpenClash 规则，也不会重启它。"
 
 msgid "OpenClash transparent proxy is not modified by this plugin."
 msgstr "本插件不会修改 OpenClash 透明代理。"

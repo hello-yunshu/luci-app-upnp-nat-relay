@@ -12,7 +12,7 @@
 
 ## 1. 矩阵配置
 
-- OpenWrt：`openwrt/rootfs:x86_64-24.10.8`，真实 `uhttpd`、`rpcd`、LuCI。
+- OpenWrt：`openwrt/rootfs:x86_64-24.10.8`，真实 `uhttpd`、`rpcd`、LuCI。容器运行在独立 bridge 网络命名空间，只把 uhttpd 端口发布到宿主机 `127.0.0.1`；LuCI 与插件依赖在镜像构建阶段装好（`tests/real-luci-ui.Dockerfile`），运行期容器不联网装包。
 - 浏览器：Playwright `1.55.0`；工作流安装并记录实际 Chrome/Chromium 版本。
 - 语言：`en`、`zh_cn`。完整双语矩阵两种语言都必须有终态报告。
 - 默认主题集：`all`，六种模式；用于标准 CI。
@@ -69,7 +69,7 @@
 3. 正式 E-2 验收时打开全部截图并按报告行建立人工复核台账，逐行记录 `PASS / FAIL / BLOCKED / N/A`。`N/A` 写明理由；本次 Aurora 两项的理由固定为“用户明确要求本次排除 Aurora”。
 4. 有失败时先分类为页面问题、主题原生行为、数据/路由缺失或陈旧断言，再修正后重跑相同主题集、语言、路由和视口。
 5. 记录用于截图的 Playwright 与 Chrome/Chromium 版本、OpenWrt rootfs 版本、脚本 SHA-256。若源代码有未提交改动，额外归档 `git diff --binary HEAD` 的补丁和参与运行的未跟踪文件，并记录 SHA-256；不能把基础 commit SHA 当成脏工作树的完整源码标识。
-6. 本矩阵只证明隔离 OpenWrt 上的浏览器布局/状态覆盖。完整 E-2 放行仍需 exact-SHA Actions 终态、可复核截图和人工台账；并按 E-7 在最终候选包上做设备回看。未做的项目写 `BLOCKED` 或 `N/A`，不推断为通过。
+6. 本矩阵只证明隔离 OpenWrt 容器（独立 bridge 网络、运行期离线）上的浏览器布局/状态覆盖。完整 E-2 放行仍需 exact-SHA Actions 终态、可复核截图和人工台账；并按 E-7 在最终候选包上做设备回看。未做的项目写 `BLOCKED` 或 `N/A`，不推断为通过。
 
 ## 5. 局部脚本清单
 
