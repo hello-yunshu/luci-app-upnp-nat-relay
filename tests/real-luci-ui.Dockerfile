@@ -10,6 +10,7 @@ FROM openwrt/rootfs:x86_64-24.10.8
 COPY pkgs /tmp/pkgs
 
 RUN set -eu; \
+	mkdir -p /var/lock; \
 	while IFS= read -r pkg; do \
 		[ -n "$pkg" ] || continue; \
 		opkg install "/tmp/pkgs/$pkg"; \

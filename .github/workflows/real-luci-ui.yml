@@ -116,7 +116,7 @@ jobs:
           docker run --rm --network none --entrypoint /bin/sh \
             openwrt/rootfs:x86_64-24.10.8 -c 'cat /etc/opkg/distfeeds.conf' > "$ctx/distfeeds.conf"
           docker run --rm --network none --entrypoint /bin/sh \
-            openwrt/rootfs:x86_64-24.10.8 -c 'opkg list-installed' | cut -d' ' -f1 > "$ctx/installed.txt"
+            openwrt/rootfs:x86_64-24.10.8 -c 'mkdir -p /var/lock; opkg list-installed' | cut -d' ' -f1 > "$ctx/installed.txt"
           cat "$ctx/distfeeds.conf"
           # 依赖闭包在宿主机解析并下载；容器内只做离线安装。
           bash tests/real-luci-ui-fetch-packages.sh "$ctx/pkgs" "$ctx/distfeeds.conf" "$ctx/installed.txt" \
