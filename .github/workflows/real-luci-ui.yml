@@ -140,8 +140,9 @@ jobs:
           # 并把同一地址写进 OpenWrt 的 network 配置，netifd 配置完成后 eth0
           # 仍然 up（否则 docker publish 的 DNAT 没有可达目标，host 侧只会收到
           # connection reset）。firewall 覆盖为全 ACCEPT，避免容器内拦截。
-          docker network inspect upnp-ui-gate-net >/dev/null 2>&1 ||
-            docker network create --driver bridge --subnet 172.30.0.0/24 upnp-ui-gate-net
+          # 用不易与 runner 既有 docker 网络冲突的私有网段；先清掉同名残留网络。
+          docker network rm upnp-ui-gate-net >/dev/null 2>&1 || true
+          docker network create --driver bridge --subnet 10.213.213.0/24 upnp-ui-gate-net
           cfg="$RUNNER_TEMP/upnp-ui-config"
           mkdir -p "$cfg"
           cat > "$cfg/network" <<'EOF'
@@ -154,9 +155,9 @@ jobs:
           config interface 'lan'
               option device 'eth0'
               option proto 'static'
-              option ipaddr '172.30.0.2'
+              option ipaddr '10.213.213.2'
               option netmask '255.255.255.0'
-              option gateway '172.30.0.1'
+              option gateway '10.213.213.1'
           EOF
           cat > "$cfg/firewall" <<'EOF'
           config defaults
@@ -167,7 +168,7 @@ jobs:
           EOF
           docker run -d --name upnp-ui-gate \
             --network upnp-ui-gate-net \
-            --ip 172.30.0.2 \
+            --ip 10.213.213.2 \
             -p 127.0.0.1:18083:18083 \
             --cap-add=NET_ADMIN \
             -v "$cfg/network:/etc/config/network:ro" \
@@ -181,14 +182,14 @@ jobs:
           sleep 12
           ok=0
           for _ in $(seq 1 30); do
-            if docker exec upnp-ui-gate sh -c 'ip -4 addr show eth0 2>/dev/null | grep -q "172.30.0.2"' 2>/dev/null; then
+            if docker exec upnp-ui-gate sh -c 'ip -4 addr show eth0 2>/dev/null | grep -q "10.213.213.2"' 2>/dev/null; then
               ok=1
               break
             fi
             sleep 2
           done
           if [ "$ok" != 1 ]; then
-            echo 'eth0 did not keep the pinned address 172.30.0.2; docker publish cannot reach the container' >&2
+            echo 'eth0 did not keep the pinned address 10.213.213.2; docker publish cannot reach the container' >&2
             docker exec upnp-ui-gate ip addr 2>/dev/null || true
             exit 1
           fi

@@ -42,7 +42,7 @@ const report = {
 	themes: selectedThemes.map(theme => theme.id),
 	widths,
 	shortViewports: viewports.filter(v => v.height !== 900),
-	notCovered: ['Auto mode network/firewall changes and service start are intentionally excluded from this disposable host-network LuCI container.'],
+	notCovered: ['Auto mode network/firewall changes and service start are intentionally excluded from this disposable isolated bridge-network LuCI container.'],
 	rows: [],
 	errors: [],
 	safeSave: null
