@@ -5,7 +5,7 @@
 			"ubus": {
 				"upnp_nat_relay": [ "status", "refresh-env", "check-env", "check-network", "network-cache", "dry-run", "openclash-rule-cache", "read-log", "version" ]
 			},
-			"uci": [ "upnp_nat_relay" ],
+			"uci": [ "upnp_nat_relay", "openclash" ],
 			"file": [ "/tmp/upnp_nat_relay/*" ]
 		},
 		"write": {

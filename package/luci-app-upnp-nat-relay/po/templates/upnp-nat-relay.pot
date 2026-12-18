@@ -1490,3 +1490,36 @@ msgstr ""
 
 msgid "Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them."
 msgstr ""
+
+msgid "Allow setup flows to change network and firewall configuration. OpenClash configuration is never modified."
+msgstr ""
+
+msgid "Configuration saved, but stopping the service failed:"
+msgstr ""
+
+msgid "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it."
+msgstr ""
+
+msgid "OpenClash transparent proxy is not modified by this plugin."
+msgstr ""
+
+msgid "Project"
+msgstr ""
+
+msgid "Retry the page; if it keeps failing, check the service log."
+msgstr ""
+
+msgid "Technical details"
+msgstr ""
+
+msgid "Unable to load OpenClash status"
+msgstr ""
+
+msgid "Unable to load configuration"
+msgstr ""
+
+msgid "Unable to load mappings"
+msgstr ""
+
+msgid "Unable to load status"
+msgstr ""

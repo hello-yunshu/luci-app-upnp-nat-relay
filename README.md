@@ -35,7 +35,7 @@ make package/luci-app-upnp-nat-relay/compile V=s
 
 **方式二：从 [Releases](https://github.com/hello-yunshu/luci-app-upnp-nat-relay/releases) 下载预编译包**
 
-每次推送到 main 分支，CI 会自动构建 `.ipk`（opkg）和 `.apk`（apk）两种格式的包。
+推送到 main 分支时 CI 只做构建校验；创建 Release 需要在 Actions 里手动触发 `workflow_dispatch`，并填写人工 UI 审阅与设备实机回看记录（UI Gate 通过才会发布）。产物包含 `.ipk`（opkg）与 `.apk`（apk）两种格式。
 
 ### 安装
 
@@ -196,7 +196,7 @@ opkg install miniupnpc nftables coreutils-timeout flock luci-base rpcd uci
 - 测试 ping 和 UPnP 连通性
 - 配置下游路由器 WAN IP
 - 设置允许的端口范围
-- 检查 OpenClash 运行时 `localnetwork` 是否包含原始目标地址（条件性代理旁路）
+- 选择 OpenClash 兼容模式（关闭 / 仅提示建议；插件不写入 OpenClash 配置）
 - 启用服务
 
 ### 3. 基本设置
@@ -224,7 +224,7 @@ relay 直接在上游防火墙自有表中安装 DNAT，不需要 OpenClash UCI 
 
 ### 8. 诊断与回滚
 
-环境检查、网络连通性测试、近期日志、依赖状态和建议的修复命令。
+近期系统日志（只显示本插件相关的行）、回滚全部插件初始化、移除旧版 OpenClash 规则和清理动态 nftables 规则。
 
 ## 接口与区域推荐配置
 
@@ -244,7 +244,7 @@ relay 直接在上游防火墙自有表中安装 DNAT，不需要 OpenClash UCI 
 
 OpenClash `lan_ac_traffic` 在透明代理的 prerouting 链中按源地址和源端口匹配。UPnP relay 的入站 DNAT 流量来自远端客户端，映射端口是目的端口；回包则从下游接口进入。relay 生成的 `src_ip=下游 WAN IP`、`src_port=映射端口` 和上游 WAN interface 不能匹配这两个方向，因此不能用于绕过入站端口转发。
 
-插件现在会拒绝生成或写入这类规则，并在页面显示“不支持”的原因。旧的 `openclash_mode` 和 `openclash_return_strategy` 值为兼容已有配置而保留；`auto` 不会再写入 OpenClash 配置。页面上的 **移除插件规则** 和显式 **重启 OpenClash** 操作仍可用。更新前写入的插件规则可能仍保存在 OpenClash UCI 配置中；移除后需通过 OpenClash 自身操作应用配置变更。
+插件现在会拒绝生成或写入这类规则，并在页面显示“不支持”的原因。旧的 `openclash_mode` 和 `openclash_return_strategy` 值为兼容已有配置而保留；`auto` 不会再写入 OpenClash 配置。页面上的 **移除旧版插件规则**（OpenClash 兼容页与诊断页）仍可用；插件不再提供重启 OpenClash 的入口。更新前写入的插件规则可能仍保存在 OpenClash UCI 配置中；移除后需通过 OpenClash 自身操作应用配置变更。
 
 UPnP relay 的 nftables DNAT 与 OpenClash UCI 无关：relay 会在自有 `inet upnp_nat_relay` 表中原子替换映射规则。v0.47.156 的源码显示，OpenClash 在 prerouting 处理链中会对属于 `localnetwork` 的目标执行 RETURN；因此实际 WAN IPv4 可以沿 relay DNAT 路径继续，但公网别名若不在该运行时集合中仍可能进入代理处理。relay 不会自行把地址加入或移出 OpenClash 共享集合。该版本组合目前只有规则来源和隔离内核规则行为证据，尚无匹配版本 OpenClash daemon 的真实 WAN 入站流量验收，不能据此标为完整支持。
 
@@ -384,7 +384,7 @@ package/luci-app-upnp-nat-relay/
 2. 后端调用 `upnp-nat-relay` 执行具体操作
 3. 守护进程按配置间隔自动同步 UPnP 映射
 4. 同步结果写入状态文件 `/tmp/upnp_nat_relay/`
-5. 日志写入 `/tmp/upnp_nat_relay/upnp-nat-relay.log`
+5. 日志通过 `logger` 写入系统日志（用 `logread` 查看），状态与缓存写入 `/tmp/upnp_nat_relay/`、`/etc/upnp_nat_relay/`
 
 ## UCI 配置参考
 
@@ -394,7 +394,6 @@ package/luci-app-upnp-nat-relay/
 |------|------|--------|------|
 | `enabled` | boolean | 0 | 是否启用自动同步 |
 | `interval` | integer | 60 | 同步间隔（秒） |
-| `backend` | string | `upnpc` | UPnP 后端 |
 | `bind_ifname` | string | `eth2` | 绑定接口名 |
 | `bind_ip` | string | `192.168.3.50` | 绑定 IP |
 | `downstream_lan_gateway` | string | `192.168.3.1` | 下游 LAN 网关 |
@@ -402,8 +401,6 @@ package/luci-app-upnp-nat-relay/
 | `downstream_wan_ip` | string | `192.168.2.2` | 下游 WAN IP |
 | `upstream_wan_if` | string | `pppoe-wan` | 上游 WAN 接口 |
 | `show_advanced_config` | boolean | 0 | 显示高级配置 |
-| `auto_config_network` | boolean | 0 | 自动配置网络 |
-| `auto_config_firewall_zone` | boolean | 0 | 自动配置防火墙区域 |
 | `firewall_zone_name` | string | `upnp_nat` | 防火墙区域名 |
 | `allowed_external_ports` | string | `40000-65535` | 允许的外部端口范围 |
 | `protocols` | string | `tcp udp` | 允许的协议 |
@@ -420,7 +417,7 @@ package/luci-app-upnp-nat-relay/
 | `openclash_backup` | boolean | 1 | 旧配置兼容项；不写入 OpenClash 规则 |
 | `openclash_rule_remark` | string | `UPnP NAT Relay Auto RETURN` | 旧配置兼容项；不写入 OpenClash 规则 |
 | `openclash_auto_restart` | 旧配置项 | — | 已废弃；升级时删除。写入规则不会自动重启 OpenClash |
-| `openclash_sync_interval` | integer | 0 | OpenClash 同步间隔（0=跟随主同步） |
+| `openclash_sync_interval` | integer | 0 | 旧配置兼容项；当前不触发 OpenClash 同步 |
 
 ### deny_ports section (default)
 
@@ -432,17 +429,7 @@ package/luci-app-upnp-nat-relay/
 
 | 选项 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `enabled` | boolean | 1 | 是否启用 |
-| `command` | string | `upnpc` | 后端命令 |
-| `timeout` | integer | 10 | 超时时间（秒） |
-
-### backend section (custom)
-
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `enabled` | boolean | 0 | 是否启用 |
-| `command` | string | — | 自定义后端命令 |
-| `output_format` | string | `json` | 输出格式 |
+| `timeout` | integer | 10 | `upnpc` 读取超时时间（秒） |
 
 ## 命令行参考
 

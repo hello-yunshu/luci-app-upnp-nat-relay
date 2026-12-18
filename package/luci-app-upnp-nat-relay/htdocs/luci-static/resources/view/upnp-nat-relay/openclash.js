@@ -30,6 +30,11 @@ function htmlEscape(value) {
 }
 
 return view.extend({
+	/* 只读页：显式禁用默认保存/应用/重置栏（UI 规范 O-7）。 */
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null,
+
 	load: function() {
 		return Promise.all([
 			uci.load('openclash').catch(function() {}),

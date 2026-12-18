@@ -13,6 +13,8 @@ on:
       - 'tests/fw4-detection-timeout.sh'
       - 'tests/nft-atomic-rebuild.sh'
       - 'tests/uci-deny-port-list-contract.sh'
+      - 'tests/luci-readonly-contract.sh'
+      - 'tests/dry-run-readonly.sh'
       - '.github/workflows/real-luci-ui.yml'
   pull_request:
     paths:
@@ -26,6 +28,8 @@ on:
       - 'tests/fw4-detection-timeout.sh'
       - 'tests/nft-atomic-rebuild.sh'
       - 'tests/uci-deny-port-list-contract.sh'
+      - 'tests/luci-readonly-contract.sh'
+      - 'tests/dry-run-readonly.sh'
       - '.github/workflows/real-luci-ui.yml'
   workflow_dispatch:
     inputs:
@@ -46,6 +50,24 @@ on:
         required: false
         type: choice
         options: [all, bootstrap-only]
+        default: all
+  # 发布流程通过 workflow_call 复用同一份门禁，避免发布侧另抄一套矩阵。
+  workflow_call:
+    inputs:
+      language:
+        description: Language for the screenshot matrix
+        required: false
+        type: string
+        default: all
+      scope:
+        description: Capture the full gate or only the wizard interaction matrix
+        required: false
+        type: string
+        default: full
+      theme_set:
+        description: Theme profile for all visual and wizard matrices
+        required: false
+        type: string
         default: all
 
 permissions:
@@ -73,11 +95,14 @@ jobs:
           bash tests/reload-enable-transitions.sh
           bash tests/runtime-hot-apply-contract.sh
           bash tests/fw4-detection-timeout.sh
+          bash tests/luci-readonly-contract.sh
+          bash tests/dry-run-readonly.sh
           sh tests/nft-atomic-rebuild.sh
           sh tests/uci-deny-port-list-contract.sh
           sh -n package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay
           sh -n package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay
       - name: Start isolated OpenWrt rootfs
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           docker run -d --name upnp-ui-gate --network host --cap-add=NET_ADMIN \
@@ -89,6 +114,7 @@ jobs:
           echo 'OpenWrt container did not start' >&2
           exit 1
       - name: Install LuCI runtime and declared package dependencies
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           start_opkg_task() {
@@ -147,6 +173,7 @@ jobs:
           '
       - name: Compile Simplified Chinese catalog
         if: ${{ matrix.language == 'zh_cn' }}
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           source_dir="$RUNNER_TEMP/luci-po2lmo"
@@ -160,8 +187,10 @@ jobs:
           test -s "$RUNNER_TEMP/upnp-nat-relay.zh-cn.lmo"
           echo "UPNP_UI_LMO=$RUNNER_TEMP/upnp-nat-relay.zh-cn.lmo" >> "$GITHUB_ENV"
       - name: Provision LuCI and the plugin's real rpcd API
+        timeout-minutes: 8
         run: UPNP_UI_LANG='${{ matrix.language }}' bash tests/real-luci-ui-provision.sh upnp-ui-gate 18083
       - name: Install Playwright and find Chrome
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -174,6 +203,7 @@ jobs:
           "$browser" --version
       - name: Install checksum-pinned Aurora theme
         if: ${{ inputs.theme_set != 'bootstrap-only' }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o "$RUNNER_TEMP/luci-theme-aurora.ipk" https://github.com/eamonxg/luci-theme-aurora/releases/download/v1.4.0/luci-theme-aurora_1.4.0-r20260920_all.ipk
@@ -182,6 +212,7 @@ jobs:
           docker exec upnp-ui-gate opkg install /tmp/luci-theme-aurora.ipk
       - name: Capture all views and viewport/theme states
         if: ${{ inputs.scope != 'wizard-flow' }}
+        timeout-minutes: 40
         run: |
           set -euo pipefail
           language='${{ matrix.language }}'
@@ -191,6 +222,7 @@ jobs:
             node tests/real-luci-ui-visual.cjs
       - name: Capture setup wizard selected-mode states
         if: ${{ inputs.scope != 'wizard-flow' }}
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           language='${{ matrix.language }}'
@@ -198,6 +230,7 @@ jobs:
             LUCI_UI_THEME_SET='${{ inputs.theme_set || 'all' }}' UPNP_UI_LANG="$language" UPNP_VISUAL_OUT="$GITHUB_WORKSPACE/real-luci-ui-evidence/visual/$language" \
             node tests/real-luci-ui-wizard-mode.cjs
       - name: Capture all setup wizard steps and verify safe save
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           language='${{ matrix.language }}'

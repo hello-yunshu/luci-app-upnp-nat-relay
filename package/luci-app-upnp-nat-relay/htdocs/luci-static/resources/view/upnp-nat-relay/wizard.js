@@ -25,12 +25,6 @@ var callCheckNetwork = rpc.declare({
 	expect: { '': {} }
 });
 
-var callDryRun = rpc.declare({
-	object: 'upnp_nat_relay',
-	method: 'dry-run',
-	expect: { '': {} }
-});
-
 var callSetupInterface = rpc.declare({
 	object: 'upnp_nat_relay',
 	method: 'setup-interface',
@@ -40,12 +34,6 @@ var callSetupInterface = rpc.declare({
 var callFixZone = rpc.declare({
 	object: 'upnp_nat_relay',
 	method: 'fix-zone',
-	expect: { '': {} }
-});
-
-var callSetupOpenclash = rpc.declare({
-	object: 'upnp_nat_relay',
-	method: 'setup-openclash',
 	expect: { '': {} }
 });
 
@@ -576,8 +564,9 @@ return view.extend({
 
 			self.applyTempUci().then(function() {
 				if (self.wizardMode === 'auto') {
-					return utils.rpcWithRetry(callSetupInterface).then(function() {
-						return utils.rpcWithRetry(callFixZone);
+					/* 自动配置失败必须中断并显示原因，不能继续提示成功。 */
+					return utils.rpcWithRetry(callSetupInterface).then(utils.requireSuccess).then(function() {
+						return utils.rpcWithRetry(callFixZone).then(utils.requireSuccess);
 					});
 				}
 				}).then(function() {
@@ -617,8 +606,8 @@ return view.extend({
 
 			self.applyTempUci().then(function() {
 				if (self.wizardMode === 'auto') {
-					return utils.rpcWithRetry(callSetupInterface).then(function() {
-						return utils.rpcWithRetry(callFixZone);
+					return utils.rpcWithRetry(callSetupInterface).then(utils.requireSuccess).then(function() {
+						return utils.rpcWithRetry(callFixZone).then(utils.requireSuccess);
 					});
 				}
 				}).then(function() {
@@ -727,13 +716,14 @@ return view.extend({
 			));
 
 		} else if (self.step === 9) {
-			s.appendChild(E('p', {}, _('Configure OpenClash RETURN rule for bypassing transparent proxy on forwarded ports.')));
+			s.appendChild(E('p', {}, _('OpenClash transparent proxy is not modified by this plugin.')));
 
 			var ocSelect = E('select', { 'id': 'wiz-oc-mode' });
+			/* 入站 UPnP 映射无法用 OpenClash lan_ac_traffic 表达，后端固定返回
+			 * unsupported；这里不再提供“自动写入规则”入口，避免假装成功。 */
 			var modes = [
 				{ value: 'off', text: _('Off (Do not handle OpenClash)') },
-				{ value: 'prompt', text: _('Prompt (Show suggested rules only)') },
-				{ value: 'auto', text: _('Auto (Automatically write rules)') }
+				{ value: 'prompt', text: _('Prompt (Show suggested rules only)') }
 			];
 			for (var i = 0; i < modes.length; i++) {
 				var opt = E('option', { 'value': modes[i].value }, modes[i].text);
@@ -747,10 +737,8 @@ return view.extend({
 				_('Control how OpenClash transparent proxy affects forwarded ports.')
 			));
 
-			if (self.wizardMode === 'auto') {
-				s.appendChild(E('div', { 'class': 'alert-message warning' },
-					E('p', {}, _('Auto mode will write RETURN rules to OpenClash configuration. A backup will be created before any changes.'))));
-			}
+			s.appendChild(E('div', { 'class': 'alert-message info' },
+				E('p', {}, _('OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it.'))));
 
 		} else if (self.step === 10) {
 			s.appendChild(E('p', {}, _('Review your configuration and enable the service.')));
@@ -1051,12 +1039,10 @@ return view.extend({
 			})
 			.then(function() {
 				if (self.wizardMode === 'auto') {
-					return utils.rpcWithRetry(callSetupInterface).then(function() {
-						return utils.rpcWithRetry(callFixZone);
-					}).then(function() {
-						if (self.wizardData.openclash_mode === 'auto') {
-							return utils.rpcWithRetry(callSetupOpenclash);
-						}
+					/* setup-interface / fix-zone 返回 success:false 时必须让整个
+					 * 流程失败；以前忽略返回值会提示“Auto configuration applied”。 */
+					return utils.rpcWithRetry(callSetupInterface).then(utils.requireSuccess).then(function() {
+						return utils.rpcWithRetry(callFixZone).then(utils.requireSuccess);
 					}).then(function() {
 						if (self.wizardData.enabled === '1') {
 							return utils.rpcWithRetry(function() { return initAction('enable'); }).then(function() {

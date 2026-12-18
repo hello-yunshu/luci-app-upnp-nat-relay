@@ -1489,3 +1489,36 @@ msgstr "The saved OpenClash config backup was restored. This replaced the persis
 
 msgid "Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them."
 msgstr "Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them."
+
+msgid "Allow setup flows to change network and firewall configuration. OpenClash configuration is never modified."
+msgstr "Allow setup flows to change network and firewall configuration. OpenClash configuration is never modified."
+
+msgid "Configuration saved, but stopping the service failed:"
+msgstr "Configuration saved, but stopping the service failed:"
+
+msgid "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it."
+msgstr "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it."
+
+msgid "OpenClash transparent proxy is not modified by this plugin."
+msgstr "OpenClash transparent proxy is not modified by this plugin."
+
+msgid "Project"
+msgstr "Project"
+
+msgid "Retry the page; if it keeps failing, check the service log."
+msgstr "Retry the page; if it keeps failing, check the service log."
+
+msgid "Technical details"
+msgstr "Technical details"
+
+msgid "Unable to load OpenClash status"
+msgstr "Unable to load OpenClash status"
+
+msgid "Unable to load configuration"
+msgstr "Unable to load configuration"
+
+msgid "Unable to load mappings"
+msgstr "Unable to load mappings"
+
+msgid "Unable to load status"
+msgstr "Unable to load status"

@@ -19,6 +19,12 @@ var callServiceStart = rpc.declare({
 	expect: { '': {} }
 });
 
+var callServiceStop = rpc.declare({
+	object: 'upnp_nat_relay',
+	method: 'stop',
+	expect: { '': {} }
+});
+
 return view.extend({
 	load: function() {
 		return uci.load('upnp_nat_relay').catch(utils.loadFailed('settings'));
@@ -68,7 +74,7 @@ return view.extend({
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'show_advanced_config', _('Show Advanced Configuration'),
-			_('Allow setup flows to change network, firewall, and OpenClash configuration.'));
+			_('Allow setup flows to change network and firewall configuration. OpenClash configuration is never modified.'));
 		o.default = '0';
 		o.rmempty = false;
 
@@ -110,7 +116,15 @@ return view.extend({
 
 			if (newEnabled !== '1') {
 				if (oldEnabled === '1') {
-					ui.addNotification(null, E('p', _('Configuration saved. Service has been stopped.')), 'info');
+					/* 关闭开关必须同步停服务：以前只提示“已停止”，
+					 * 实际要等守护进程下一轮才退出。 */
+					return callServiceStop().then(utils.requireSuccess).then(function() {
+						ui.addNotification(null, E('p', _('Configuration saved. Service has been stopped.')), 'info');
+						utils.reloadSoon(600);
+					}).catch(function(e) {
+						ui.addNotification(null, E('p', _('Configuration saved, but stopping the service failed:') + ' ' + utils.getErrorMessage(e)), 'error');
+						utils.reloadSoon(1500);
+					});
 				} else {
 					ui.addNotification(null, E('p', _('Configuration saved and applied.')), 'info');
 				}

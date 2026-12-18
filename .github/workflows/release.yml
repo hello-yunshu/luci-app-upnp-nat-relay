@@ -9,6 +9,14 @@ on:
         description: "Create the GitHub release and tag"
         type: boolean
         default: true
+      ui_review_record:
+        description: "人工审阅记录（审阅人/日期/证据链接，逐行 PASS/FAIL/BLOCKED/N/A）。publish=true 时必填"
+        type: string
+        required: false
+      device_check_record:
+        description: "设备实机回看记录（包 SHA-256、安装前后服务状态、只读复核结论）。publish=true 时必填"
+        type: string
+        required: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -116,7 +124,13 @@ jobs:
       - name: Prepare package source
         working-directory: ${{ env.SDKDIR }}
         run: |
+          set -eu
           cp -r "$GITHUB_WORKSPACE/$REPO_NAME/package/$PKG_NAME" ./package/
+          # PKG_VERSION 的唯一来源是仓库根 VERSION；SDK 里没有这个文件，
+          # 必须显式复制到包目录，否则包会被打成 `Version: <revision>`。
+          cp "$GITHUB_WORKSPACE/$REPO_NAME/VERSION" "./package/$PKG_NAME/VERSION"
+          test -s "./package/$PKG_NAME/VERSION"
+          cat "./package/$PKG_NAME/VERSION"
 
       - name: Configure
         working-directory: ${{ env.SDKDIR }}
@@ -153,18 +167,68 @@ jobs:
 
       - name: Collect package
         working-directory: ${{ env.SDKDIR }}
+        env:
+          EXPECTED_VERSION: ${{ needs.check-version.outputs.version }}
+          PKG_RELEASE: ${{ needs.check-version.outputs.release }}
         run: |
+          set -eu
+          expected="${EXPECTED_VERSION}-r${PKG_RELEASE}"
+          echo "Expecting package version: ${expected}"
           mkdir -p "$GITHUB_WORKSPACE/output"
-          package_files="$(find ./bin/ -type f -name "${PKG_NAME}*.${{ matrix.pkgtype }}")"
-          if [ -z "$package_files" ]; then
+          find ./bin/ -type f -name "${PKG_NAME}*.${{ matrix.pkgtype }}" > /tmp/upnp-package-list.txt
+          if [ ! -s /tmp/upnp-package-list.txt ]; then
             echo "::error::No ${PKG_NAME} .${{ matrix.pkgtype }} package was produced"
             find ./bin/ -type f -name "*.${{ matrix.pkgtype }}" -print
             exit 1
           fi
-          printf '%s\n' "$package_files" | while IFS= read -r file; do
+          while IFS= read -r file; do
+            name="$(basename "$file")"
+            case "$name" in
+              *"${expected}"*) ;;
+              *)
+                echo "::error::Artifact ${name} does not carry the expected ${expected} version"
+                exit 1
+                ;;
+            esac
             cp "$file" "$GITHUB_WORKSPACE/output/"
-          done
+          done < /tmp/upnp-package-list.txt
           ls -la "$GITHUB_WORKSPACE/output/"
+
+      - name: Assert artifact metadata carries the full version
+        working-directory: ${{ env.SDKDIR }}
+        env:
+          EXPECTED_VERSION: ${{ needs.check-version.outputs.version }}
+          PKG_RELEASE: ${{ needs.check-version.outputs.release }}
+        run: |
+          set -eu
+          expected="${EXPECTED_VERSION}-r${PKG_RELEASE}"
+          status=0
+          for file in "$GITHUB_WORKSPACE"/output/*; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file")"
+            case "$name" in
+              *.ipk)
+                control="$(ar p "$file" control.tar.gz 2>/dev/null | tar -xzO ./control 2>/dev/null || true)"
+                if [ -z "$control" ]; then
+                  control="$(ar p "$file" control.tar.gz 2>/dev/null | tar -xzO control 2>/dev/null || true)"
+                fi
+                actual="$(printf '%s\n' "$control" | sed -n 's/^Version: //p' | head -1)"
+                ;;
+              *.apk)
+                actual="$(tar -xzOf "$file" .PKGINFO 2>/dev/null | sed -n 's/^pkgver = //p' | head -1 || true)"
+                ;;
+              *)
+                continue
+                ;;
+            esac
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$name reports Version: '${actual}', expected '${expected}'"
+              status=1
+            else
+              echo "$name -> Version: $actual"
+            fi
+          done
+          exit "$status"
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # main @ 2026-11-05
@@ -172,8 +236,19 @@ jobs:
           name: ${{ matrix.pkgtype }}
           path: output/
 
+  # 发布前置：真实 LuCI UI Gate（双语全矩阵）必须先在同一个 run 里跑通。
+  # 复用 real-luci-ui.yml，避免复制一套会在两处漂移的矩阵配置。
+  ui-gate:
+    needs: [check-version]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    uses: ./.github/workflows/real-luci-ui.yml
+    with:
+      language: all
+      scope: full
+      theme_set: all
+
   release:
-    needs: [check-version, build]
+    needs: [check-version, build, ui-gate]
     # 发布门禁：release 只允许手动 workflow_dispatch 触发，且默认发布；
     # 传 publish=false 只构建产物，用于在功能分支上验证包而不动 tag。
     # push（含 main）只做构建验证，绝不自动打 tag / 发 Release。
@@ -184,6 +259,25 @@ jobs:
         with:
           path: release/
 
+      - name: Require manual review and device check records
+        env:
+          UI_REVIEW: ${{ inputs.ui_review_record }}
+          DEVICE_CHECK: ${{ inputs.device_check_record }}
+        run: |
+          set -eu
+          missing=0
+          if [ -z "${UI_REVIEW}" ]; then
+            echo "::error::ui_review_record 为空：发布需要人工逐行审阅记录（E-2）"
+            missing=1
+          fi
+          if [ -z "${DEVICE_CHECK}" ]; then
+            echo "::error::device_check_record 为空：发布需要设备实机回看记录（E-7）"
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
       - name: List artifacts
         run: |
           find release/ -type f -ls
@@ -191,7 +285,16 @@ jobs:
       - name: Generate checksums
         working-directory: release
         run: |
-          find . -type f \( -name '*.ipk' -o -name '*.apk' \) -exec sha256sum {} + > sha256sums.txt
+          set -eu
+          for dir in ipk apk; do
+            [ -d "$dir" ] || continue
+            ( cd "$dir" && sha256sum ./*.ipk ./*.apk 2>/dev/null || true )
+          done | sed 's|  \./|  |' > sha256sums.txt
+          test -s sha256sums.txt
+          if grep -q '  \./' sha256sums.txt; then
+            echo '::error::sha256sums.txt still contains ./ipk/ or ./apk/ subdirectory paths'
+            exit 1
+          fi
           cat sha256sums.txt
 
       - name: Delete existing release
@@ -212,6 +315,11 @@ jobs:
             Main package: `luci-app-upnp-nat-relay` (LuCI web interface + service, includes Chinese and English translations)
 
             Both `.ipk` (opkg) and `.apk` (apk) formats are provided.
+
+            ## Acceptance records
+            - Real LuCI UI Gate (en + zh_cn): passed on ${{ github.sha }}
+            - Manual UI review: ${{ inputs.ui_review_record }}
+            - Device check: ${{ inputs.device_check_record }}
 
             ## Installation (opkg - OpenWrt 23.05 / 24.10)
             ```bash

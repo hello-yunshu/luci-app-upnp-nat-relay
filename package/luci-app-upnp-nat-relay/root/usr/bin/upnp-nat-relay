@@ -9,11 +9,11 @@ NFT_TABLE_NAME="upnp_nat_relay"
 NFT_CHAIN="prerouting"
 NFT_RULE_COMMENT="upnp_nat_relay_dnat"
 OPENCLASH_RULE_COMMENT="upnp_nat_relay_openclash"
-STATUS_DIR="/tmp/upnp_nat_relay"
+STATUS_DIR="${UPNP_NAT_RELAY_STATUS_DIR:-/tmp/upnp_nat_relay}"
 STATUS_FILE="${STATUS_DIR}/status.json"
 ENV_CACHE_FILE="${STATUS_DIR}/env_cache.json"
 NETWORK_CACHE_FILE="${STATUS_DIR}/network_cache.json"
-RESOURCES_DIR="/etc/upnp_nat_relay"
+RESOURCES_DIR="${UPNP_NAT_RELAY_RESOURCES_DIR:-/etc/upnp_nat_relay}"
 RESOURCES_FILE="${RESOURCES_DIR}/resources.txt"
 CACHE_DIR="${RESOURCES_DIR}/cache"
 OPENCLASH_SUGGESTION_CACHE="${CACHE_DIR}/openclash_suggestion_cache.json"
@@ -22,9 +22,9 @@ GENERATED_REJECT_CACHE="${CACHE_DIR}/generated_reject.v1.txt"
 GENERATED_CACHE_META="${CACHE_DIR}/generated_mapping_cache.v1.meta"
 NFT_APPLIED_CACHE="${CACHE_DIR}/nft_applied_fingerprint.v1.txt"
 CACHE_TTL_SECONDS=300
-LOCK_FILE="/tmp/upnp_nat_relay.lock"
-NETWORK_CHECK_LOCK_FILE="/tmp/upnp_nat_relay_check.lock"
-OPENCLASH_LOCK_FILE="/tmp/upnp_nat_relay_oc.lock"
+LOCK_FILE="${UPNP_NAT_RELAY_LOCK_FILE:-/tmp/upnp_nat_relay.lock}"
+NETWORK_CHECK_LOCK_FILE="${UPNP_NAT_RELAY_CHECK_LOCK_FILE:-/tmp/upnp_nat_relay_check.lock}"
+OPENCLASH_LOCK_FILE="${UPNP_NAT_RELAY_OC_LOCK_FILE:-/tmp/upnp_nat_relay_oc.lock}"
 OPENCLASH_BACKUP="/etc/config/openclash.bak.upnp_nat_relay"
 OC_SYNC_TIMESTAMP_FILE="${CACHE_DIR}/openclash_last_sync.txt"
 LOG_STATE_DIR="${STATUS_DIR}/log_state"
@@ -302,9 +302,10 @@ get_timestamp() {
 }
 
 ensure_dirs() {
-    mkdir -p "${STATUS_DIR}" 2>/dev/null
-    mkdir -p "${RESOURCES_DIR}" 2>/dev/null
-    mkdir -p "${CACHE_DIR}" 2>/dev/null
+    # 状态与规则指纹里含下游内网地址，目录只给 root 进入。
+    mkdir -p "${STATUS_DIR}" 2>/dev/null && chmod 700 "${STATUS_DIR}" 2>/dev/null
+    mkdir -p "${RESOURCES_DIR}" 2>/dev/null && chmod 700 "${RESOURCES_DIR}" 2>/dev/null
+    mkdir -p "${CACHE_DIR}" 2>/dev/null && chmod 700 "${CACHE_DIR}" 2>/dev/null
 }
 
 detect_openwrt_version() {
@@ -723,8 +724,9 @@ port_in_deny_list() {
 ip_in_subnet() {
     _pi_ip="$1"
     _pi_subnet="$2"
+    # 没有子网就没有可判定的边界：必须 fail-closed，不能把限制当成通过。
     if [ -z "$_pi_subnet" ]; then
-        return 0
+        return 1
     fi
     printf '%s\n%s\n' "$_pi_ip" "$_pi_subnet" | awk '
         NR == 1 {
@@ -812,6 +814,10 @@ filter_mapping() {
     fi
 
     if [ "${cfg_restrict_to_subnet}" = "1" ]; then
+        if [ -z "${cfg_downstream_lan_subnet}" ]; then
+            printf 'reject|downstream_lan_subnet_not_configured'
+            return
+        fi
         if ! ip_in_subnet "$_fm_int_ip" "${cfg_downstream_lan_subnet}"; then
             printf 'reject|internal_ip_not_in_allowed_subnet'
             return
@@ -1110,7 +1116,7 @@ write_status() {
         "$_ws_rejected_json" \
         "$(json_escape "$_ws_last_error")" \
         "$(json_escape "$_ws_last_oc_sync")" \
-        > "${STATUS_FILE}"
+        > "${STATUS_FILE}.tmp" 2>/dev/null && mv "${STATUS_FILE}.tmp" "${STATUS_FILE}" 2>/dev/null
 }
 
 read_status() {
@@ -1394,40 +1400,6 @@ read_network_cache() {
     fi
 }
 
-openclash_has_plugin_rule() {
-    _oh_idx=0
-    while uci -q get "openclash.@lan_ac_traffic[${_oh_idx}]" >/dev/null 2>&1; do
-        _oh_label="$(openclash_rule_label "$_oh_idx")"
-        if [ "$_oh_label" = "${OPENCLASH_RULE_COMMENT}" ]; then
-            return 0
-        fi
-        _oh_idx=$((_oh_idx + 1))
-    done
-    return 1
-}
-
-openclash_port_pool_matches() {
-    _oppm_idx=0
-    _oppm_expected_proto="$(openclash_protocol_for_rule "${cfg_protocols}")"
-    _oppm_expected_interface=""
-    [ -n "${cfg_upstream_wan_if}" ] && _oppm_expected_interface="$(resolve_interface_device "${cfg_upstream_wan_if}")"
-    while uci -q get "openclash.@lan_ac_traffic[${_oppm_idx}]" >/dev/null 2>&1; do
-        _oppm_label="$(openclash_rule_label "$_oppm_idx")"
-        if [ "$_oppm_label" = "${OPENCLASH_RULE_COMMENT}" ]; then
-            _oppm_src_ip="$(uci -q get "openclash.@lan_ac_traffic[${_oppm_idx}].src_ip" 2>/dev/null)"
-            _oppm_src_port="$(uci -q get "openclash.@lan_ac_traffic[${_oppm_idx}].src_port" 2>/dev/null)"
-            _oppm_proto="$(uci -q get "openclash.@lan_ac_traffic[${_oppm_idx}].proto" 2>/dev/null | tr 'A-Z' 'a-z')"
-            _oppm_interface="$(uci -q get "openclash.@lan_ac_traffic[${_oppm_idx}].interface" 2>/dev/null)"
-            if [ "$_oppm_src_ip" = "${cfg_downstream_wan_ip}" ] && [ "$_oppm_src_port" = "${cfg_allowed_external_ports}" ] && [ "$_oppm_proto" = "$_oppm_expected_proto" ] && [ "${_oppm_interface:-}" = "${_oppm_expected_interface:-}" ]; then
-                return 0
-            fi
-            return 1
-        fi
-        _oppm_idx=$((_oppm_idx + 1))
-    done
-    return 1
-}
-
 openclash_rule_label() {
     _orl_idx="$1"
     _orl_label="$(uci -q get "openclash.@lan_ac_traffic[${_orl_idx}].comment" 2>/dev/null)"
@@ -1462,59 +1434,11 @@ openclash_generate_return_rule() {
     openclash_inbound_bypass_unsupported
 }
 
-openclash_protocol_for_rule() {
-    _opfr_proto="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]/ /g')"
-    _opfr_has_tcp=0
-    _opfr_has_udp=0
-    for _opfr_part in $_opfr_proto; do
-        case "$_opfr_part" in
-            tcp)
-                _opfr_has_tcp=1
-                ;;
-            udp)
-                _opfr_has_udp=1
-                ;;
-            tcpudp|both|all)
-                _opfr_has_tcp=1
-                _opfr_has_udp=1
-                ;;
-        esac
-    done
-    if [ "$_opfr_has_tcp" -eq 1 ] && [ "$_opfr_has_udp" -eq 1 ]; then
-        printf 'both'
-    elif [ "$_opfr_has_tcp" -eq 1 ]; then
-        printf 'tcp'
-    elif [ "$_opfr_has_udp" -eq 1 ]; then
-        printf 'udp'
-    else
-        printf 'both'
-    fi
-}
-
 openclash_set_lan_ac_traffic_rule() {
+    # 入站映射无法用 lan_ac_traffic 表达；保留函数供契约测试调用，
+    # 但不再保留任何 UCI 写入分支。
     openclash_inbound_bypass_unsupported
     return 1
-
-    _osacr_remark="$1"
-    _osacr_src_ip="$2"
-    _osacr_src_port="$3"
-    _osacr_proto="$4"
-    _osacr_interface="$5"
-
-    if ! uci add openclash lan_ac_traffic >/dev/null 2>&1; then
-        return 1
-    fi
-
-    uci set "openclash.@lan_ac_traffic[-1].enabled=1"
-    uci set "openclash.@lan_ac_traffic[-1].src_ip=${_osacr_src_ip}"
-    uci set "openclash.@lan_ac_traffic[-1].src_port=${_osacr_src_port}"
-    uci set "openclash.@lan_ac_traffic[-1].proto=${_osacr_proto}"
-    uci set "openclash.@lan_ac_traffic[-1].target=return"
-    uci set "openclash.@lan_ac_traffic[-1].family=both"
-    uci set "openclash.@lan_ac_traffic[-1].comment=${OPENCLASH_RULE_COMMENT}"
-    uci set "openclash.@lan_ac_traffic[-1].remark=${_osacr_remark}"
-    [ -n "$_osacr_interface" ] && uci set "openclash.@lan_ac_traffic[-1].interface=${_osacr_interface}"
-    return 0
 }
 
 openclash_write_suggestion_cache() {
@@ -1532,39 +1456,6 @@ openclash_read_suggestion_cache() {
 openclash_apply() {
     openclash_inbound_bypass_unsupported
     return 1
-
-    if [ ! -f /etc/config/openclash ]; then
-        printf '{"success":false,"error":"openclash_not_installed"}\n'
-        return 1
-    fi
-
-    if [ "${cfg_openclash_backup}" = "1" ]; then
-        cp /etc/config/openclash "${OPENCLASH_BACKUP}" 2>/dev/null
-    fi
-
-    openclash_remove_plugin_rules >/dev/null
-
-    _oa_interface=""
-    [ -n "${cfg_upstream_wan_if}" ] && _oa_interface="$(resolve_interface_device "${cfg_upstream_wan_if}")"
-
-    _oa_proto="$(openclash_protocol_for_rule "${cfg_protocols}")"
-    if ! openclash_set_lan_ac_traffic_rule "${cfg_openclash_rule_remark}" "${cfg_downstream_wan_ip}" "${cfg_allowed_external_ports}" "$_oa_proto" "$_oa_interface"; then
-        printf '{"success":false,"error":"failed_to_add_lan_ac_traffic_section"}\n'
-        return 1
-    fi
-    uci commit openclash
-
-    rm -f "${STATUS_DIR}/oc_per_mapping_cache.txt" "${STATUS_DIR}/oc_per_mapping_cache.v2.txt" 2>/dev/null
-
-    write_resource "openclash_rule" "${cfg_openclash_rule_remark}"
-
-    # Rule writes are persistent configuration changes only. Older configs
-    # may still contain openclash_auto_restart=1; deliberately ignore it so
-    # package upgrades cannot trigger an implicit proxy restart.
-    _oa_restart_result='{"restarted":false,"error":"automatic_restart_disabled"}'
-
-    printf '{"success":true,"error":"","action":"added","restart":%s}\n' "$_oa_restart_result"
-    return 0
 }
 
 openclash_rollback() {
@@ -1638,71 +1529,6 @@ do_restart_openclash() {
     openclash_restart_service force
 }
 
-openclash_per_mapping_remark() {
-    printf '%s [%s]' "${cfg_openclash_rule_remark}" "$1"
-}
-
-openclash_collect_ports_by_proto() {
-    _ocp_file="$1"
-    _ocp_tcp_ports=""
-    _ocp_udp_ports=""
-    if [ -f "$_ocp_file" ]; then
-        while IFS='|' read -r _ocp_act _ocp_proto _ocp_ext_port _ocp_rest; do
-            [ "$_ocp_act" != "ACCEPT" ] && continue
-            _ocp_proto_lower="$(echo "$_ocp_proto" | tr 'A-Z' 'a-z')"
-            case "$_ocp_proto_lower" in
-                tcp)
-                    if [ -n "$_ocp_tcp_ports" ]; then
-                        _ocp_tcp_ports="${_ocp_tcp_ports},${_ocp_ext_port}"
-                    else
-                        _ocp_tcp_ports="$_ocp_ext_port"
-                    fi
-                    ;;
-                udp)
-                    if [ -n "$_ocp_udp_ports" ]; then
-                        _ocp_udp_ports="${_ocp_udp_ports},${_ocp_ext_port}"
-                    else
-                        _ocp_udp_ports="$_ocp_ext_port"
-                    fi
-                    ;;
-            esac
-        done < "$_ocp_file"
-    fi
-    printf 'tcp|%s\nudp|%s' "$_ocp_tcp_ports" "$_ocp_udp_ports"
-}
-
-openclash_marked_fingerprint() {
-    _omf_idx=0
-    while uci -q get "openclash.@lan_ac_traffic[${_omf_idx}]" >/dev/null 2>&1; do
-        _omf_label="$(openclash_rule_label "$_omf_idx")"
-        if [ "$_omf_label" = "${OPENCLASH_RULE_COMMENT}" ]; then
-            _omf_src_ip="$(uci -q get "openclash.@lan_ac_traffic[${_omf_idx}].src_ip" 2>/dev/null)"
-            _omf_proto="$(uci -q get "openclash.@lan_ac_traffic[${_omf_idx}].proto" 2>/dev/null | tr 'A-Z' 'a-z')"
-            _omf_interface="$(uci -q get "openclash.@lan_ac_traffic[${_omf_idx}].interface" 2>/dev/null)"
-            _omf_ports="$(uci -q get "openclash.@lan_ac_traffic[${_omf_idx}].src_port" 2>/dev/null | tr ',;' '  ')"
-            for _omf_port in $_omf_ports; do
-                case "$_omf_port" in
-                    ''|*[!0-9]*)
-                        continue
-                        ;;
-                esac
-                case "$_omf_proto" in
-                    tcp)
-                        printf '%s|tcp:%s|%s\n' "$_omf_src_ip" "$_omf_port" "${_omf_interface:-}"
-                        ;;
-                    udp)
-                        printf '%s|udp:%s|%s\n' "$_omf_src_ip" "$_omf_port" "${_omf_interface:-}"
-                        ;;
-                    both|tcpudp|all)
-                        printf '%s|tcp:%s|%s\n%s|udp:%s|%s\n' "$_omf_src_ip" "$_omf_port" "${_omf_interface:-}" "$_omf_src_ip" "$_omf_port" "${_omf_interface:-}"
-                        ;;
-                esac
-            done
-        fi
-        _omf_idx=$((_omf_idx + 1))
-    done | sort
-}
-
 openclash_remove_per_mapping_rules() {
     _orm_removed="$(openclash_remove_plugin_rules)"
     if [ "$_orm_removed" -gt 0 ]; then
@@ -1716,82 +1542,10 @@ openclash_generate_per_mapping_rules() {
 }
 
 openclash_sync_per_mapping() {
+    # 与 openclash_apply 相同：入站映射的 per-mapping RETURN 规则结构性不可行，
+    # 保留 unsupported 返回供契约测试调用，不做任何 UCI 写入。
     openclash_inbound_bypass_unsupported
     return 1
-
-    _ospm_file="$1"
-
-    if [ ! -f /etc/config/openclash ]; then
-        printf '{"success":false,"error":"openclash_not_installed"}\n'
-        return 1
-    fi
-
-    _ospm_new_fingerprint=""
-    _ospm_expected_interface=""
-    [ -n "${cfg_upstream_wan_if}" ] && _ospm_expected_interface="$(resolve_interface_device "${cfg_upstream_wan_if}")"
-    if [ -f "$_ospm_file" ]; then
-        _ospm_new_fingerprint="$(while IFS='|' read -r _ospm_act _ospm_proto _ospm_ext_port _ospm_rest; do
-            [ "$_ospm_act" != "ACCEPT" ] && continue
-            printf '%s|%s:%s|%s\n' "${cfg_downstream_wan_ip}" "$(echo "$_ospm_proto" | tr 'A-Z' 'a-z')" "$_ospm_ext_port" "${_ospm_expected_interface:-}"
-        done < "$_ospm_file" | sort)"
-    fi
-
-    _ospm_existing_fingerprint="$(openclash_marked_fingerprint)"
-
-    _ospm_new_count=0
-    if [ -n "$_ospm_new_fingerprint" ]; then
-        _ospm_new_count="$(printf '%s\n' "$_ospm_new_fingerprint" | grep -c .)"
-    fi
-
-    if [ "$_ospm_new_fingerprint" = "$_ospm_existing_fingerprint" ]; then
-        log_debug "OpenClash per-mapping rules unchanged (${_ospm_new_count} rules)"
-        printf '{"success":true,"action":"unchanged","rules_count":%d}\n' "$_ospm_new_count"
-        return 0
-    fi
-
-    if [ "${cfg_openclash_backup}" = "1" ]; then
-        cp /etc/config/openclash "${OPENCLASH_BACKUP}" 2>/dev/null
-    fi
-
-    openclash_remove_per_mapping_rules >/dev/null
-
-    _ospm_interface=""
-    [ -n "${cfg_upstream_wan_if}" ] && _ospm_interface="$(resolve_interface_device "${cfg_upstream_wan_if}")"
-
-    _ospm_count=0
-    if [ -f "$_ospm_file" ]; then
-        _ospm_collected="$(openclash_collect_ports_by_proto "$_ospm_file")"
-        _ospm_tcp_ports="$(echo "$_ospm_collected" | sed -n 's/^tcp|//p')"
-        _ospm_udp_ports="$(echo "$_ospm_collected" | sed -n 's/^udp|//p')"
-
-        if [ -n "$_ospm_tcp_ports" ]; then
-            _ospm_remark="$(openclash_per_mapping_remark "TCP")"
-            if openclash_set_lan_ac_traffic_rule "$_ospm_remark" "${cfg_downstream_wan_ip}" "$_ospm_tcp_ports" "tcp" "$_ospm_interface"; then
-                _ospm_count=$((_ospm_count + 1))
-            else
-                log_warn "Failed to add OpenClash lan_ac_traffic section for TCP"
-            fi
-        fi
-
-        if [ -n "$_ospm_udp_ports" ]; then
-            _ospm_remark="$(openclash_per_mapping_remark "UDP")"
-            if openclash_set_lan_ac_traffic_rule "$_ospm_remark" "${cfg_downstream_wan_ip}" "$_ospm_udp_ports" "udp" "$_ospm_interface"; then
-                _ospm_count=$((_ospm_count + 1))
-            else
-                log_warn "Failed to add OpenClash lan_ac_traffic section for UDP"
-            fi
-        fi
-    fi
-
-    uci commit openclash
-
-    write_resource "openclash_rule" "${cfg_openclash_rule_remark}"
-
-    _ospm_restart_result='{"restarted":false,"error":"automatic_restart_disabled"}'
-
-    log_info "OpenClash per-mapping rules updated: ${_ospm_count} rules"
-
-    printf '{"success":true,"action":"updated","rules_count":%d,"restart":%s}\n' "$_ospm_count" "$_ospm_restart_result"
 }
 
 parse_upnpc_to_file() {
@@ -2329,8 +2083,6 @@ do_sync() {
     fi
     _s_rejected_json="$_ja"
 
-    write_generated_mapping_cache "$_s_accept_file" "$_s_reject_file"
-
     if [ "${cfg_dry_run}" = "1" ]; then
         log_once dry_run on info "Dry run mode enabled, skipping nft rule creation"
         _s_failure_count=0
@@ -2346,6 +2098,10 @@ do_sync() {
         _sync_cleanup; trap - EXIT; return 0
     fi
     log_recovered dry_run "Dry run mode disabled; nft rules are applied again"
+
+    # 规则与指纹缓存只在真正应用规则时落盘：dry-run 必须保持“只读”，
+    # 否则下一次启动的 fast restore 会拿这份缓存把 DNAT 装回去。
+    write_generated_mapping_cache "$_s_accept_file" "$_s_reject_file"
 
     _s_nft_fail=0
     _s_nft_action="updated"
@@ -2594,8 +2350,8 @@ do_dry_run() {
         openclash_write_suggestion_cache "$_dr_oc_suggestion"
     fi
 
-    write_generated_mapping_cache "$_dr_accept_file" "$_dr_reject_file"
-
+    # 预览只输出建议命令，不写规则指纹缓存：任何一份可被 fast restore 使用的
+    # 缓存都必须来自一次真实应用规则的同步。
     printf '{"success":true,"read_mappings":[%s],"accepted":[%s],"rejected":[%s],"nft_commands":[%s],"openclash_suggestion":%s}\n' \
         "$_dr_read_json" \
         "$_dr_accepted_json" \
@@ -2830,15 +2586,32 @@ do_fix_zone() {
     done
 
     if [ "$_fz_zone_exists" -eq 1 ]; then
+        _fz_owned="$(read_resource "firewall_zone")"
+        # 已存在的区域可能是用户的 lan/wan 等区域：只有本插件记录过、或名字就是
+        # 插件默认区域名时才接管；其余情况拒绝，避免把用户的转发/伪装设置改掉。
+        if [ "$_fz_zone_name" != "$_fz_owned" ] && [ "$_fz_zone_name" != "upnp_nat" ]; then
+            printf '{"success":false,"error":"zone_not_owned","message":"Zone %s already exists and is not managed by this plugin; refusing to overwrite its network, forward and masquerade settings"}\n' "$(json_escape "$_fz_zone_name")"
+            return 1
+        fi
         _fz_output="$(uci -q get firewall.@zone[${_fz_zone_idx}].output 2>/dev/null)"
         if [ "$_fz_output" = "REJECT" ]; then
             uci set "firewall.@zone[${_fz_zone_idx}].output=ACCEPT"
             _fz_need_fix_output=1
         fi
-        uci set "firewall.@zone[${_fz_zone_idx}].network=upnp_nat_lan" 2>/dev/null
-        uci set "firewall.@zone[${_fz_zone_idx}].forward=REJECT" 2>/dev/null
-        uci set "firewall.@zone[${_fz_zone_idx}].masq=0" 2>/dev/null
-        uci set "firewall.@zone[${_fz_zone_idx}].mtu_fix=0" 2>/dev/null
+        # network 是列表：保留用户已有的其它网络，只补上读取接口。
+        _fz_networks="$(uci -q get firewall.@zone[${_fz_zone_idx}].network 2>/dev/null)"
+        case " ${_fz_networks} " in
+            *" upnp_nat_lan "*)
+                ;;
+            *)
+                uci set "firewall.@zone[${_fz_zone_idx}].network=${_fz_networks:+${_fz_networks} }upnp_nat_lan" 2>/dev/null
+                ;;
+        esac
+        if [ "$_fz_zone_name" = "$_fz_owned" ]; then
+            uci set "firewall.@zone[${_fz_zone_idx}].forward=REJECT" 2>/dev/null
+            uci set "firewall.@zone[${_fz_zone_idx}].masq=0" 2>/dev/null
+            uci set "firewall.@zone[${_fz_zone_idx}].mtu_fix=0" 2>/dev/null
+        fi
     else
         uci add firewall zone >/dev/null
         uci set "firewall.@zone[-1].name=${_fz_zone_name}"
@@ -2863,143 +2636,8 @@ do_fix_zone() {
 }
 
 do_setup_openclash() {
-    load_config
-
     openclash_inbound_bypass_unsupported
     return 1
-
-    if is_main_sync_running; then
-        log_warn "Main sync is running, cannot modify OpenClash config now"
-        printf '{"success":false,"error":"main_sync_running","message":"Main sync is currently running, please try again later"}\n'
-        return 1
-    fi
-
-    exec 7>"${OPENCLASH_LOCK_FILE}"
-    if ! flock -n 7; then
-        log_warn "Another OpenClash operation is running, skipping"
-        printf '{"success":false,"error":"openclash_operation_running","message":"Another OpenClash operation is currently running"}\n'
-        exec 7>&- 2>/dev/null
-        return 1
-    fi
-
-    if [ "${cfg_openclash_return_strategy}" = "per_mapping" ]; then
-        if [ -z "${cfg_bind_ip}" ]; then
-            printf '{"success":false,"error":"bind_ip not configured"}\n'
-            exec 7>&- 2>/dev/null
-            return 1
-        fi
-
-        _so_cache_used=0
-        _so_accept_file=""
-
-        ensure_dirs
-        if generated_mapping_cache_valid; then
-            _so_accept_file="${GENERATED_ACCEPT_CACHE}"
-            _so_cache_used=1
-            log_info "Using cached generated mappings for OpenClash apply"
-        else
-            if ! command -v upnpc >/dev/null 2>&1; then
-                printf '{"success":false,"error":"upnpc not found"}\n'
-                exec 7>&- 2>/dev/null
-                return 1
-            fi
-
-            _so_upnpc_output="$(timeout "${cfg_backend_timeout}" upnpc -m "${cfg_bind_ip}" -l 2>&1)"
-            if [ -z "$_so_upnpc_output" ]; then
-                printf '{"success":false,"error":"upnpc_read_failed"}\n'
-                exec 7>&- 2>/dev/null
-                return 1
-            fi
-
-            _so_parsed_file="${STATUS_DIR}/_setup_oc_parsed.tmp"
-            _so_accept_file="${STATUS_DIR}/_setup_oc_accept.tmp"
-            _so_reject_file="${STATUS_DIR}/_setup_oc_reject.tmp"
-            : > "$_so_accept_file"
-            : > "$_so_reject_file"
-
-            parse_upnpc_to_file "$_so_upnpc_output" "$_so_parsed_file"
-
-            _so_ruleset="$(nft list ruleset 2>/dev/null)"
-
-            while IFS='|' read -r _so_type _so_data1 _so_data2 _so_data3 _so_data4 _so_data5 _so_data6; do
-                if [ "$_so_type" != "MAPPING" ]; then
-                    continue
-                fi
-                _so_proto="$_so_data1"
-                _so_ext_port="$_so_data2"
-                _so_int_ip="$_so_data3"
-                _so_int_port="$_so_data4"
-                _so_desc="$_so_data5"
-
-                _so_filter_result="$(filter_mapping "$_so_proto" "$_so_ext_port" "$_so_int_ip" "$_so_int_port" "$_so_desc")"
-                _so_action="$(echo "$_so_filter_result" | cut -d'|' -f1)"
-                _so_reason="$(echo "$_so_filter_result" | cut -d'|' -f2-)"
-
-                if [ "$_so_action" = "accept" ]; then
-                    _so_conflict="$(check_port_conflict_single "$_so_proto" "$_so_ext_port" "$_so_ruleset")"
-                    if [ -n "$_so_conflict" ]; then
-                        _so_action="reject"
-                        _so_reason="port_conflict:${_so_conflict}"
-                    fi
-                fi
-
-                if [ "$_so_action" = "accept" ]; then
-                    _so_uci_conflict="$(check_uci_redirect_conflict "$_so_proto" "$_so_ext_port")"
-                    if [ -n "$_so_uci_conflict" ]; then
-                        _so_action="reject"
-                        _so_reason="port_conflict:${_so_uci_conflict}"
-                    fi
-                fi
-
-                if [ "$_so_action" = "accept" ]; then
-                    printf 'ACCEPT|%s|%s|%s|%s|%s\n' "$_so_proto" "$_so_ext_port" "$_so_int_ip" "$_so_int_port" "$_so_desc" >> "$_so_accept_file"
-                else
-                    printf 'REJECT|%s|%s|%s|%s|%s|%s\n' "$_so_proto" "$_so_ext_port" "$_so_int_ip" "$_so_int_port" "$_so_desc" "$_so_reason" >> "$_so_reject_file"
-                fi
-            done < "$_so_parsed_file"
-            rm -f "$_so_parsed_file"
-
-            write_generated_mapping_cache "$_so_accept_file" "$_so_reject_file"
-        fi
-
-        _so_result="$(openclash_sync_per_mapping "$_so_accept_file")"
-        if [ "$_so_cache_used" -eq 0 ]; then
-            rm -f "$_so_accept_file" "$_so_reject_file" 2>/dev/null
-        fi
-
-        printf '%s\n' "$_so_result"
-
-        _so_success="$(echo "$_so_result" | sed -n 's/.*"success":\([a-z]*\).*/\1/p')"
-        if [ "$_so_success" = "true" ]; then
-            log_info "OpenClash per-mapping RETURN rules applied"
-            log_recovered openclash_per_mapping ""
-        else
-            log_result_failure openclash_per_mapping "OpenClash per-mapping RETURN rules failed" "$_so_result"
-        fi
-    else
-        _so_result="$(openclash_apply)"
-        printf '%s\n' "$_so_result"
-
-        _so_success="$(echo "$_so_result" | sed -n 's/.*"success":\([a-z]*\).*/\1/p')"
-        if [ "$_so_success" = "true" ]; then
-            log_info "OpenClash RETURN rule applied"
-            log_recovered openclash_return ""
-        else
-            log_result_failure openclash_return "OpenClash RETURN rule failed" "$_so_result"
-        fi
-    fi
-
-    if [ "$_so_success" = "true" ]; then
-        openclash_record_sync_time
-        # Update suggestion cache after writing rules
-        if [ "${cfg_openclash_return_strategy}" = "per_mapping" ] && [ -f "${GENERATED_ACCEPT_CACHE}" ]; then
-            _so_suggestion="$(openclash_generate_per_mapping_rules "${GENERATED_ACCEPT_CACHE}")"
-        else
-            _so_suggestion="$(openclash_generate_return_rule)"
-        fi
-        openclash_write_suggestion_cache "$_so_suggestion"
-    fi
-    exec 7>&- 2>/dev/null
 }
 
 do_remove_openclash_rule() {
@@ -3029,138 +2667,8 @@ do_remove_openclash_rule() {
 }
 
 do_sync_openclash() {
-    # Report the same unsupported result regardless of legacy mode or whether
-    # OpenClash is installed. This endpoint must never imply that a write can
-    # make the inbound relay mapping bypass supported.
     openclash_inbound_bypass_unsupported
     return 1
-
-    load_config
-
-    if is_main_sync_running; then
-        log_warn "Main sync is running, waiting for it to finish..."
-        _dsoc_wait=0
-        while [ "$_dsoc_wait" -lt 10 ]; do
-            sleep 1
-            if ! is_main_sync_running; then
-                break
-            fi
-            _dsoc_wait=$((_dsoc_wait + 1))
-        done
-        if is_main_sync_running; then
-            log_warn "Main sync still running after 10s, aborting OpenClash sync"
-            printf '{"success":false,"error":"main_sync_running","message":"Main sync is still running after waiting 10 seconds"}\n'
-            return 1
-        fi
-        log_info "Main sync finished, proceeding with OpenClash sync"
-    fi
-
-    exec 7>"${OPENCLASH_LOCK_FILE}"
-    if ! flock -n 7; then
-        log_warn "Another OpenClash operation is running, skipping"
-        printf '{"success":false,"error":"openclash_operation_running","message":"Another OpenClash operation is currently running"}\n'
-        exec 7>&- 2>/dev/null
-        return 1
-    fi
-
-    _dsoc_result=""
-    if [ "${cfg_openclash_return_strategy}" = "per_mapping" ]; then
-        if [ -z "${cfg_bind_ip}" ]; then
-            printf '{"success":false,"error":"bind_ip not configured"}\n'
-            exec 7>&- 2>/dev/null
-            return 1
-        fi
-
-        ensure_dirs
-        _dsoc_accept_file=""
-
-        if generated_mapping_cache_valid; then
-            _dsoc_accept_file="${GENERATED_ACCEPT_CACHE}"
-            log_info "Using cached generated mappings for OpenClash sync"
-        else
-            if ! command -v upnpc >/dev/null 2>&1; then
-                printf '{"success":false,"error":"upnpc not found"}\n'
-                exec 7>&- 2>/dev/null
-                return 1
-            fi
-
-            _dsoc_upnpc_output="$(timeout "${cfg_backend_timeout}" upnpc -m "${cfg_bind_ip}" -l 2>&1)"
-            if [ -z "$_dsoc_upnpc_output" ]; then
-                printf '{"success":false,"error":"upnpc_read_failed"}\n'
-                exec 7>&- 2>/dev/null
-                return 1
-            fi
-
-            _dsoc_parsed_file="${STATUS_DIR}/_sync_oc_parsed.tmp"
-            _dsoc_reject_file="${STATUS_DIR}/_sync_oc_reject.tmp"
-            _dsoc_accept_file="${STATUS_DIR}/_sync_oc_accept.tmp"
-            : > "$_dsoc_accept_file"
-            : > "$_dsoc_reject_file"
-
-            parse_upnpc_to_file "$_dsoc_upnpc_output" "$_dsoc_parsed_file"
-
-            _dsoc_ruleset="$(nft list ruleset 2>/dev/null)"
-
-            while IFS='|' read -r _dsoc_type _dsoc_data1 _dsoc_data2 _dsoc_data3 _dsoc_data4 _dsoc_data5 _dsoc_data6; do
-                if [ "$_dsoc_type" != "MAPPING" ]; then
-                    continue
-                fi
-                _dsoc_proto="$_dsoc_data1"
-                _dsoc_ext_port="$_dsoc_data2"
-                _dsoc_int_ip="$_dsoc_data3"
-                _dsoc_int_port="$_dsoc_data4"
-                _dsoc_desc="$_dsoc_data5"
-
-                _dsoc_filter_result="$(filter_mapping "$_dsoc_proto" "$_dsoc_ext_port" "$_dsoc_int_ip" "$_dsoc_int_port" "$_dsoc_desc")"
-                _dsoc_action="$(echo "$_dsoc_filter_result" | cut -d'|' -f1)"
-
-                if [ "$_dsoc_action" = "accept" ]; then
-                    _dsoc_conflict="$(check_port_conflict_single "$_dsoc_proto" "$_dsoc_ext_port" "$_dsoc_ruleset")"
-                    if [ -n "$_dsoc_conflict" ]; then
-                        _dsoc_action="reject"
-                    fi
-                fi
-
-                if [ "$_dsoc_action" = "accept" ]; then
-                    _dsoc_uci_conflict="$(check_uci_redirect_conflict "$_dsoc_proto" "$_dsoc_ext_port")"
-                    if [ -n "$_dsoc_uci_conflict" ]; then
-                        _dsoc_action="reject"
-                    fi
-                fi
-
-                if [ "$_dsoc_action" = "accept" ]; then
-                    printf 'ACCEPT|%s|%s|%s|%s|%s\n' "$_dsoc_proto" "$_dsoc_ext_port" "$_dsoc_int_ip" "$_dsoc_int_port" "$_dsoc_desc" >> "$_dsoc_accept_file"
-                fi
-            done < "$_dsoc_parsed_file"
-
-            write_generated_mapping_cache "$_dsoc_accept_file" "$_dsoc_reject_file"
-            rm -f "$_dsoc_parsed_file" "$_dsoc_reject_file" 2>/dev/null
-        fi
-
-        _dsoc_result="$(openclash_sync_per_mapping "$_dsoc_accept_file")"
-        rm -f "${STATUS_DIR}/_sync_oc_accept.tmp" "${STATUS_DIR}/_sync_oc_reject.tmp" 2>/dev/null
-    else
-        _dsoc_result="$(openclash_apply)"
-    fi
-
-    _dsoc_success="$(echo "$_dsoc_result" | sed -n 's/.*"success":\([a-z]*\).*/\1/p')"
-    if [ "$_dsoc_success" = "true" ]; then
-        openclash_record_sync_time
-        log_info "OpenClash standalone sync completed"
-        log_recovered openclash_standalone ""
-        # Update suggestion cache after sync
-        if [ "${cfg_openclash_return_strategy}" = "per_mapping" ] && [ -f "${GENERATED_ACCEPT_CACHE}" ]; then
-            _dsoc_suggestion="$(openclash_generate_per_mapping_rules "${GENERATED_ACCEPT_CACHE}")"
-        else
-            _dsoc_suggestion="$(openclash_generate_return_rule)"
-        fi
-        openclash_write_suggestion_cache "$_dsoc_suggestion"
-    else
-        log_result_failure openclash_standalone "OpenClash standalone sync failed" "$_dsoc_result"
-    fi
-
-    printf '%s\n' "$_dsoc_result"
-    exec 7>&- 2>/dev/null
 }
 
 do_rollback() {
@@ -3241,7 +2749,13 @@ do_daemon() {
 
     do_refresh_env >/dev/null 2>&1
 
-    nft_fast_restore
+    # dry-run 是只读模式：既不能应用 DNAT，也不能借 fast restore 从指纹缓存
+    # 把上一次真实运行的规则装回来。
+    if [ "${cfg_dry_run}" = "1" ]; then
+        log_info "Dry run mode: skipping cached DNAT fast restore"
+    else
+        nft_fast_restore
+    fi
 
     log_info "Daemon started (interval=${cfg_interval}s, backend=${cfg_backend})"
 
@@ -3289,7 +2803,7 @@ do_read_log() {
                     return 3
                 return 1
             }
-            line_priority($0) == min
+            line_priority($0) >= min
         ' | tail -n 200 || true)"
     else
         _rl_logs="$("$_rl_logread" 2>/dev/null | grep -E 'upnp-nat-relay|upnp_nat_relay' | tail -n 200 || true)"

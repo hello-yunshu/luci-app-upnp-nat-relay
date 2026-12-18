@@ -35,7 +35,7 @@ make package/luci-app-upnp-nat-relay/compile V=s
 
 **Method 2: Download pre-built from [Releases](https://github.com/hello-yunshu/luci-app-upnp-nat-relay/releases)**
 
-CI automatically builds both `.ipk` (opkg) and `.apk` (apk) format packages on every push to main.
+A push to main only runs the build check. Publishing requires a manual `workflow_dispatch` run that records the manual UI review and the on-device check (the Real LuCI UI Gate must pass first). Artifacts include `.ipk` (opkg) and `.apk` (apk).
 
 ### Install
 
@@ -196,7 +196,7 @@ Step-by-step guide to configure the plugin:
 - Test ping and UPnP connectivity
 - Configure the downstream router WAN IP
 - Set allowed port ranges
-- Check whether OpenClash runtime `localnetwork` contains the original destination (conditional proxy bypass)
+- Choose the OpenClash compatibility mode (off / prompt only; the plugin never writes OpenClash configuration)
 - Enable the service
 
 ### 3. Settings
@@ -224,7 +224,7 @@ The relay installs DNAT in its own firewall table and does not need OpenClash UC
 
 ### 8. Diagnostics
 
-Environment check, network connectivity test, recent logs, dependency status, and suggested fix commands.
+Recent system log lines for this plugin, rolling back the plugin's initialization, removing legacy OpenClash rules, and clearing dynamic nftables rules.
 
 ## Interface & Zone Recommended Configuration
 
@@ -244,7 +244,7 @@ If the zone output is REJECT, you will get "Operation not permitted" when runnin
 
 OpenClash `lan_ac_traffic` matches source address and source port in its transparent-proxy prerouting chain. An inbound UPnP relay flow arrives from the remote client, with the mapped port as the destination port; its reply arrives from the downstream interface. The relay's `src_ip=downstream WAN IP`, `src_port=mapped port`, and upstream-WAN interface cannot match either direction, so these rules cannot bypass inbound port forwards.
 
-The plugin now refuses to generate or write these rules and reports why in the UI. Legacy `openclash_mode` and `openclash_return_strategy` values remain for config compatibility; `auto` no longer writes OpenClash config. The explicit **Remove Plugin Rule** and **Restart OpenClash** actions remain available. Rules written by an older package may still be present in OpenClash UCI; after removing them, apply the configuration change through OpenClash itself.
+The plugin now refuses to generate or write these rules and reports why in the UI. Legacy `openclash_mode` and `openclash_return_strategy` values remain for config compatibility; `auto` no longer writes OpenClash config. The explicit **Remove Legacy Plugin Rule** action (OpenClash page and Diagnostics page) remains available; the plugin no longer offers a Restart OpenClash control. Rules written by an older package may still be present in OpenClash UCI; after removing them, apply the configuration change through OpenClash itself.
 
 UPnP relay DNAT is independent of OpenClash UCI: it atomically replaces mappings in its own `inet upnp_nat_relay` table. The v0.47.156 source shows OpenClash returning early for prerouting destinations in `localnetwork`; the router's actual WAN IPv4 can therefore continue through relay DNAT, while a public alias outside that runtime set may still enter proxy processing. The relay never adds to or removes from OpenClash's shared set. This version combination has source and isolated kernel-rule evidence, but no real WAN ingress test against a matching OpenClash daemon, so it is not reported as fully supported.
 
@@ -384,7 +384,7 @@ package/luci-app-upnp-nat-relay/
 2. Backend invokes `upnp-nat-relay` to execute operations
 3. Daemon auto-syncs UPnP mappings at configured intervals
 4. Sync results are written to status files in `/tmp/upnp_nat_relay/`
-5. Logs are written to `/tmp/upnp_nat_relay/upnp-nat-relay.log`
+5. Logs go to syslog via `logger` (read with `logread`); state and caches live under `/tmp/upnp_nat_relay/` and `/etc/upnp_nat_relay/`
 
 ## UCI Configuration Reference
 
@@ -394,7 +394,6 @@ package/luci-app-upnp-nat-relay/
 |--------|------|---------|-------------|
 | `enabled` | boolean | 0 | Enable auto-sync |
 | `interval` | integer | 60 | Sync interval (seconds) |
-| `backend` | string | `upnpc` | UPnP backend |
 | `bind_ifname` | string | `eth2` | Bind interface name |
 | `bind_ip` | string | `192.168.3.50` | Bind IP |
 | `downstream_lan_gateway` | string | `192.168.3.1` | Downstream LAN gateway |
@@ -402,8 +401,6 @@ package/luci-app-upnp-nat-relay/
 | `downstream_wan_ip` | string | `192.168.2.2` | Downstream WAN IP |
 | `upstream_wan_if` | string | `pppoe-wan` | Upstream WAN interface |
 | `show_advanced_config` | boolean | 0 | Show advanced configuration |
-| `auto_config_network` | boolean | 0 | Auto-configure network |
-| `auto_config_firewall_zone` | boolean | 0 | Auto-configure firewall zone |
 | `firewall_zone_name` | string | `upnp_nat` | Firewall zone name |
 | `allowed_external_ports` | string | `40000-65535` | Allowed external port range |
 | `protocols` | string | `tcp udp` | Allowed protocols |
@@ -420,7 +417,7 @@ package/luci-app-upnp-nat-relay/
 | `openclash_backup` | boolean | 1 | Legacy compatibility setting; no OpenClash rules are written |
 | `openclash_rule_remark` | string | `UPnP NAT Relay Auto RETURN` | Legacy compatibility setting; no OpenClash rules are written |
 | `openclash_auto_restart` | legacy option | — | Deprecated and removed during upgrade. Rule writes never restart OpenClash automatically. |
-| `openclash_sync_interval` | integer | 0 | OpenClash sync interval (0=follow main sync) |
+| `openclash_sync_interval` | integer | 0 | Legacy compatibility option; it no longer triggers an OpenClash sync |
 
 ### deny_ports section (default)
 
@@ -432,17 +429,7 @@ package/luci-app-upnp-nat-relay/
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `enabled` | boolean | 1 | Enable |
-| `command` | string | `upnpc` | Backend command |
-| `timeout` | integer | 10 | Timeout (seconds) |
-
-### backend section (custom)
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `enabled` | boolean | 0 | Enable |
-| `command` | string | — | Custom backend command |
-| `output_format` | string | `json` | Output format |
+| `timeout` | integer | 10 | `upnpc` read timeout in seconds |
 
 ## Command Line Reference
 

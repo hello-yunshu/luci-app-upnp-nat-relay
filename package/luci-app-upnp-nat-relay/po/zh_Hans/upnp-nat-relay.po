@@ -1510,3 +1510,15 @@ msgstr "已恢复保存的 OpenClash 配置备份，持久化配置已被替换�
 
 msgid "Removed %d relay-owned rules from persistent OpenClash UCI. Apply OpenClash configuration through its normal controls if its running rules still contain them."
 msgstr "已从持久化 OpenClash UCI 配置中移除 %d 条 relay 所有的规则。如果运行态仍包含这些规则，请通过 OpenClash 自身的常规控制应用配置。"
+
+msgid "Allow setup flows to change network and firewall configuration. OpenClash configuration is never modified."
+msgstr "允许设置流程修改网络与防火墙配置；不会修改 OpenClash 配置。"
+
+msgid "Configuration saved, but stopping the service failed:"
+msgstr "配置已保存，但停止服务失败："
+
+msgid "OpenClash compatible only through its runtime rules: the relay writes DNAT in its own nftables table and never edits OpenClash configuration or restarts it."
+msgstr "仅在 OpenClash 运行时规则的范围内兼容：中继只在自己的 nftables 表中写入 DNAT，不会修改 OpenClash 配置，也不会重启它。"
+
+msgid "OpenClash transparent proxy is not modified by this plugin."
+msgstr "本插件不会修改 OpenClash 透明代理。"
