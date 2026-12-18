@@ -259,6 +259,7 @@ return baseclass.extend({
 	rpcWithRetry: rpcWithRetry,
 	isTransientXhrError: isTransientXhrError,
 	errorPanel: errorPanel,
+	getErrorMessage: getErrorMessage,
 	loadFailed: loadFailed,
 	loadSharedCSS: loadSharedCSS,
 	FOOTER_VERSION: FOOTER_VERSION,
