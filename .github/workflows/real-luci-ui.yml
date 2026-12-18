@@ -156,6 +156,9 @@ jobs:
           '
           docker exec upnp-ui-gate sh -c '
             wget -q -O /dev/null https://downloads.openwrt.org/ && echo NET_OK
+            wget -q -O /dev/null "https://downloads.openwrt.org/releases/24.10.8/packages/x86_64/base/ucode_2025.07.18~3f64c808-r2_x86_64.ipk" \
+              && echo IPK_OK || echo "IPK_FAIL:$?"
+            df -h /tmp || true
           ' || {
             echo '::error::OpenWrt container cannot reach downloads.openwrt.org'
             docker exec upnp-ui-gate ip route || true
@@ -210,8 +213,22 @@ jobs:
             echo 'OpenWrt package index refresh failed after three bounded attempts' >&2
             exit 1
           fi
-          start_opkg_task install
-          wait_opkg_task 600
+          installed=false
+          for attempt in 1 2 3; do
+            echo "OpenWrt opkg install attempt $attempt"
+            start_opkg_task install
+            if wait_opkg_task 420; then
+              installed=true
+              break
+            fi
+            timeout --kill-after=2s 10s docker exec -d upnp-ui-gate sh -c 'killall opkg 2>/dev/null || true' || true
+            docker exec upnp-ui-gate sh -c 'df -h /tmp /overlay 2>/dev/null || true'
+            sleep 10
+          done
+          if [ "$installed" != true ]; then
+            echo 'OpenWrt dependency installation failed after three bounded attempts' >&2
+            exit 1
+          fi
           docker exec upnp-ui-gate sh -c '
             for command in bash jq curl ubus uci openssl upnpc nft flock timeout; do command -v "$command" >/dev/null; done
           '
