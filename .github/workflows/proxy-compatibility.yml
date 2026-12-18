@@ -53,6 +53,7 @@ jobs:
           bash tests/network-auto-detect-throttle.sh
           bash tests/package-version-contract.sh
           bash tests/dry-run-readonly.sh
+          bash tests/dry-run-grace.sh
           bash tests/subnet-restriction-fail-closed.sh
           bash tests/upgrade-service-state.sh
           bash tests/luci-readonly-contract.sh
