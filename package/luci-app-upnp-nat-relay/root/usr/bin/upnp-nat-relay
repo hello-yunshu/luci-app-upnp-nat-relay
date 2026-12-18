@@ -1978,6 +1978,15 @@ do_sync() {
 
     parse_upnpc_to_file "$_s_upnpc_output" "$_s_parsed_file"
 
+    # 空子网 + 限制开关是配置错误（不是“允许全部”）：每个映射都会被拒，
+    # 这里按配置状态只告警一次，避免每轮刷屏。
+    if [ "${cfg_restrict_to_subnet}" = "1" ] && [ -z "${cfg_downstream_lan_subnet}" ]; then
+        log_once restrict_subnet_unset "missing" warn \
+            "restrict_to_subnet=1 but downstream_lan_subnet is empty; all mappings are rejected (fail-closed)"
+    else
+        log_recovered restrict_subnet_unset ""
+    fi
+
     _s_ruleset="$(nft list ruleset 2>/dev/null)"
 
     _s_read_count=0
