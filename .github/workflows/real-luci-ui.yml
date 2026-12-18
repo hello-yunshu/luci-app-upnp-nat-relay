@@ -105,11 +105,11 @@ jobs:
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          # 容器共享 host 网络命名空间（uhttpd 直接监听 127.0.0.1）。OpenWrt 默认
-          # network 配置会把 eth0 纳管进 br-lan 并改成 192.168.1.1，在 host netns
-          # 里等于改掉 runner 自己的网卡，日志会表现为
+          # 容器使用独立网络命名空间（只把 uhttpd 端口发布到 host 回环）。
+          # 早先的 --network host 会让 OpenWrt 的 netifd/fw4 直接操作 runner 的
+          # 网卡与 nftables，日志表现为
           # “The hosted runner lost communication with the server”。
-          # 用只含 loopback 的 network/firewall 配置覆盖，netifd 就不再碰 eth0。
+          # 网络配置也换成只含 loopback 的版本，netifd 不会再去接管 eth0。
           cfg="$RUNNER_TEMP/upnp-ui-config"
           mkdir -p "$cfg"
           cat > "$cfg/network" <<'EOF'
@@ -126,7 +126,7 @@ jobs:
               option forward 'ACCEPT'
               option syn_flood '0'
           EOF
-          docker run -d --name upnp-ui-gate --network host --cap-add=NET_ADMIN \
+          docker run -d --name upnp-ui-gate -p 127.0.0.1:18083:18083 --cap-add=NET_ADMIN \
             -v "$cfg/network:/etc/config/network:ro" \
             -v "$cfg/firewall:/etc/config/firewall:ro" \
             openwrt/rootfs:x86_64-24.10.8 /sbin/init
