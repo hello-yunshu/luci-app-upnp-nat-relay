@@ -158,7 +158,15 @@ jobs:
             wget -q -O /dev/null https://downloads.openwrt.org/ && echo NET_OK
             wget -q -O /dev/null "https://downloads.openwrt.org/releases/24.10.8/packages/x86_64/base/ucode_2025.07.18~3f64c808-r2_x86_64.ipk" \
               && echo IPK_OK || echo "IPK_FAIL:$?"
+            wget -q -O /tmp/upnp-ui-wget-test.ipk "https://downloads.openwrt.org/releases/24.10.8/packages/x86_64/base/ucode_2025.07.18~3f64c808-r2_x86_64.ipk" \
+              && echo FILE_OK || echo "FILE_FAIL:$?"
+            ls -l /tmp/upnp-ui-wget-test.ipk 2>/dev/null || true
+            wget -q -O /dev/null --user-agent "opkg" "https://downloads.openwrt.org/releases/24.10.8/packages/x86_64/base/ucode_2025.07.18~3f64c808-r2_x86_64.ipk" \
+              && echo UA_OK || echo "UA_FAIL:$?"
+            cat /etc/opkg.conf 2>/dev/null || true
             df -h /tmp || true
+            opkg -V2 install bash > /tmp/upnp-ui-opkg-single.log 2>&1 || true
+            tail -25 /tmp/upnp-ui-opkg-single.log || true
           ' || {
             echo '::error::OpenWrt container cannot reach downloads.openwrt.org'
             docker exec upnp-ui-gate ip route || true
