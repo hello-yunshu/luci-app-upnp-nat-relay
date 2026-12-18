@@ -17,7 +17,7 @@ ifeq ($(shell printf '%s' '$(PKG_VERSION)' | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$
 $(error PKG_VERSION '$(PKG_VERSION)' is not a full x.y.z version; refusing to build a package labeled with a bare revision)
 endif
 
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 
 PKG_MAINTAINER:=yunshu
 PKG_LICENSE:=GPL-3.0

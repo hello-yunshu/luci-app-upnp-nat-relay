@@ -101,6 +101,10 @@ def resolve(name, chain):
     if not filename:
         print(f'WARN: package {name} has no Filename', file=sys.stderr)
         return
+    sha256 = entry.get('SHA256sum', '').strip()
+    if not sha256:
+        print(f'FAIL: package {name} has no SHA256sum in feed index', file=sys.stderr)
+        sys.exit(1)
     # 先递归依赖，再把自身追加到安装顺序末尾：得到“依赖在前”的拓扑序。
     installed.add(name)
     for dep in entry.get('Depends', '').split(','):
@@ -117,7 +121,7 @@ def resolve(name, chain):
             if len(needed) > before:
                 break
     needed.append(filename.lstrip('./').rsplit('/', 1)[-1])
-    print(f"{entry['_feed']}/{filename.lstrip('./')}")
+    print(f"{sha256}\t{entry['_feed']}/{filename.lstrip('./')}")
 
 for pkg in requested:
     resolve(pkg, frozenset())
@@ -133,15 +137,18 @@ if [ ! -s "$TMP/urls.txt" ]; then
 fi
 
 downloaded=0
-while IFS= read -r url; do
+while IFS="$(printf '\t')" read -r want_sha256 url; do
 	[ -n "$url" ] || continue
 	out="$DEST/$(basename "$url")"
-	if [ -s "$out" ]; then
-		downloaded=$((downloaded + 1))
-		continue
+	if [ ! -s "$out" ]; then
+		curl -fsSL --retry 3 --retry-all-errors --max-time 120 -o "$out" "$url"
 	fi
-	curl -fsSL --retry 3 --retry-all-errors --max-time 120 -o "$out" "$url"
 	[ -s "$out" ] || { echo "FAIL: empty download for $url" >&2; exit 1; }
+	got_sha256="$(sha256sum "$out" | awk '{print $1}')"
+	if [ "$got_sha256" != "$want_sha256" ]; then
+		echo "FAIL: SHA256 mismatch for $(basename "$out"): index=$want_sha256 actual=$got_sha256" >&2
+		exit 1
+	fi
 	downloaded=$((downloaded + 1))
 done < "$TMP/urls.txt"
 

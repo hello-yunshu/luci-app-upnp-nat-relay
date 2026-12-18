@@ -94,6 +94,8 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/openclash-inbound-bypass-unsupported.sh
+          bash tests/openclash-remove-plugin-rules.sh
+          bash tests/apk-metadata-contract.sh
           bash tests/reload-enable-transitions.sh
           bash tests/runtime-hot-apply-contract.sh
           bash tests/fw4-detection-timeout.sh
@@ -106,6 +108,8 @@ jobs:
           sh -n package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay
       - name: Download OpenWrt dependencies on the runner
         timeout-minutes: 15
+        env:
+          INCLUDE_AURORA: ${{ inputs.theme_set != 'bootstrap-only' && '1' || '0' }}
         run: |
           set -euo pipefail
           ctx="$RUNNER_TEMP/upnp-ui-image"
@@ -118,17 +122,27 @@ jobs:
           docker run --rm --network none --entrypoint /bin/sh \
             openwrt/rootfs:x86_64-24.10.8 -c 'mkdir -p /var/lock; opkg list-installed' | cut -d' ' -f1 > "$ctx/installed.txt"
           cat "$ctx/distfeeds.conf"
-          # 依赖闭包在宿主机解析并下载；容器内只做离线安装。
+          # 依赖闭包在宿主机解析并下载；镜像构建阶段离线安装。
           bash tests/real-luci-ui-fetch-packages.sh "$ctx/pkgs" "$ctx/distfeeds.conf" "$ctx/installed.txt" \
             bash jq curl luci-base luci-theme-bootstrap luci-i18n-base-zh-cn \
             uhttpd rpcd ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-rtnl \
             ucode-mod-uloop ucode-mod-socket miniupnpc nftables coreutils-timeout flock openssl-util
+          if [ "${INCLUDE_AURORA:-0}" = "1" ]; then
+            # Aurora 主题同样以校验过 SHA-256 的本地 ipk 预置进镜像，
+            # 运行期不再在容器里 opkg install。bootstrap-only 运行不装该主题。
+            aurora_pkg="luci-theme-aurora_1.4.0-r20260920_all.ipk"
+            curl -fL --retry 3 -o "$ctx/pkgs/$aurora_pkg" \
+              "https://github.com/eamonxg/luci-theme-aurora/releases/download/v1.4.0/$aurora_pkg"
+            echo "5b3f2d669ef82e575498d1b99c4b9b498088540eeff7db989f214b63d3ef8a8e  $ctx/pkgs/$aurora_pkg" | sha256sum -c -
+            printf '%s\n' "$aurora_pkg" >> "$ctx/pkgs/install-order.txt"
+          fi
           echo "prepared $(find "$ctx/pkgs" -name '*.ipk' | wc -l) ipk in $ctx"
       - name: Build offline OpenWrt rootfs image
         timeout-minutes: 20
         run: |
           set -euo pipefail
-          # `--network none` 是可验证的约束：镜像构建阶段任何联网取包都会失败。
+          # `--network none` 是可验证的约束：镜像构建阶段任何联网取包都会失败；
+          # 所有依赖与 Aurora 主题（非 bootstrap-only 时）都从本地 ipk 离线安装。
           docker build --network none -t upnp-ui-gate:24.10.8 "$RUNNER_TEMP/upnp-ui-image"
       - name: Start isolated OpenWrt rootfs
         timeout-minutes: 8
@@ -195,15 +209,26 @@ jobs:
           fi
       - name: Verify baked-in LuCI runtime and dependencies
         timeout-minutes: 5
+        env:
+          EXPECT_AURORA: ${{ inputs.theme_set != 'bootstrap-only' && '1' || '0' }}
         run: |
           set -euo pipefail
-          # 运行期不装包、不联网：这里只验证镜像内依赖齐全。
-          docker exec upnp-ui-gate sh -c '
+          # 运行期不联网取包、不安装任何包：依赖与（非 bootstrap-only 时的）
+          # Aurora 主题都已在镜像构建阶段离线安装。这里只验证镜像内容。
+          docker exec -e "EXPECT_AURORA=$EXPECT_AURORA" upnp-ui-gate sh -c '
+            set -eu
             for command in bash jq curl ubus uci openssl upnpc nft flock timeout; do
               command -v "$command" >/dev/null || { echo "missing dependency: $command" >&2; exit 1; }
             done
             uci -q get uhttpd.main >/dev/null
             opkg list-installed | grep -Eq "^luci-base - " || { echo "luci-base is not installed" >&2; exit 1; }
+            if [ "$EXPECT_AURORA" = "1" ]; then
+              opkg list-installed | grep -Eq "^luci-theme-aurora - " || { echo "luci-theme-aurora is not installed" >&2; exit 1; }
+            else
+              if opkg list-installed | grep -Eq "^luci-theme-aurora - "; then
+                echo "luci-theme-aurora must not be installed for bootstrap-only runs" >&2; exit 1
+              fi
+            fi
             echo "offline image ready with $(opkg list-installed | wc -l) installed packages"
           '
       - name: Compile Simplified Chinese catalog
@@ -236,15 +261,6 @@ jobs:
           test -n "$browser" || { echo 'No Chrome executable on runner' >&2; exit 1; }
           echo "PLAYWRIGHT_EXECUTABLE=$browser" >> "$GITHUB_ENV"
           "$browser" --version
-      - name: Install checksum-pinned Aurora theme
-        if: ${{ inputs.theme_set != 'bootstrap-only' }}
-        timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 -o "$RUNNER_TEMP/luci-theme-aurora.ipk" https://github.com/eamonxg/luci-theme-aurora/releases/download/v1.4.0/luci-theme-aurora_1.4.0-r20260920_all.ipk
-          echo "5b3f2d669ef82e575498d1b99c4b9b498088540eeff7db989f214b63d3ef8a8e  $RUNNER_TEMP/luci-theme-aurora.ipk" | sha256sum -c -
-          docker cp "$RUNNER_TEMP/luci-theme-aurora.ipk" upnp-ui-gate:/tmp/luci-theme-aurora.ipk
-          docker exec upnp-ui-gate opkg install /tmp/luci-theme-aurora.ipk
       - name: Capture all views and viewport/theme states
         if: ${{ inputs.scope != 'wizard-flow' }}
         timeout-minutes: 40

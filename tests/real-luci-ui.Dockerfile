@@ -1,5 +1,6 @@
-# UI Gate 的运行时镜像：依赖包由宿主机下载后放进构建上下文，镜像构建与运行
-# 阶段都不联网（构建命令固定 `--network none`，任何在线取包都会直接失败）。
+# UI Gate 的运行时镜像：依赖包（以及非 bootstrap-only 时的 Aurora 主题）由宿主机
+# 下载后放进构建上下文，镜像构建阶段以 `--network none` 离线安装，运行期容器
+# 不再联网取包、也不安装任何包。
 #
 # 为什么不在工作流里直接 `opkg install`：GitHub runner 上的 OpenWrt 容器走
 # docker 默认桥接网络时，容器内 opkg 下载会稳定失败（`wget returned 4`）；

@@ -215,9 +215,36 @@ async function runFlow(page, theme, viewport, takeScreenshots) {
 		const pending = shell('uci changes upnp_nat_relay');
 		if (JSON.stringify(values) !== JSON.stringify(expected) || pending)
 			throw new Error('Safe-mode UCI save mismatch: ' + JSON.stringify({ values, pending }));
+		// 服务必须保持停止：从 init、pgrep 和真实 ubus RPC 读取运行态，不硬编码。
+		const runtimeRaw = shell(
+			"init_state=stopped; " +
+			"/etc/init.d/upnp_nat_relay running >/dev/null 2>&1 && init_state=running; " +
+			"pids=\"$(pgrep -f '[u]pnp-nat-relay --daemon' 2>/dev/null | tr '\\n' ' ' || true)\"; " +
+			"printf 'init=%s\\npgrep=%s\\n' \"$init_state\" \"$pids\""
+		);
+		const runtime = {};
+		for (const line of runtimeRaw.split('\n')) {
+			const idx = line.indexOf('=');
+			if (idx > 0) runtime[line.slice(0, idx)] = line.slice(idx + 1).trim();
+		}
+		const pgrepPids = (runtime.pgrep || '').split(/\s+/).filter(Boolean);
+		const rpcStatusRaw = shell("ubus call upnp_nat_relay status '{}' 2>/dev/null || true");
+		let rpcRunning = null;
+		if (rpcStatusRaw) {
+			try {
+				const parsed = JSON.parse(rpcStatusRaw);
+				if (typeof parsed.running === 'boolean') rpcRunning = parsed.running;
+			} catch (e) {
+				rpcRunning = null;
+			}
+		}
+		const serviceEnabled = runtime.init === 'running' || pgrepPids.length > 0 || rpcRunning === true;
+		if (serviceEnabled)
+			throw new Error('Service is running after Safe-mode save with enabled=0: ' + JSON.stringify({ runtime, pgrepPids, rpcRunning }));
 		await page.screenshot({ path: path.join(output, `safe-save-${language}-success.png`), fullPage: true, animations: 'disabled' });
 		report.safeSave = {
-			result: 'PASS', values, serviceEnabled: false,
+			result: 'PASS', values, serviceEnabled,
+			serviceRuntime: { init: runtime.init || 'unknown', pgrepPids, rpcRunning },
 			baselineConfigSha, finalConfigSha: shell('sha256sum /etc/config/upnp_nat_relay'),
 			isolatedContainerWillBeRemoved: true, screenshot: `safe-save-${language}-success.png`
 		};

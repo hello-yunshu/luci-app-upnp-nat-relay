@@ -8,7 +8,9 @@ on:
       - 'scripts/check-proxy-upstreams.py'
       - 'package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay'
       - 'package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay'
+      - 'package/luci-app-upnp-nat-relay/Makefile'
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
+      - 'VERSION'
       - 'tests/**'
   pull_request:
     paths:
@@ -17,7 +19,9 @@ on:
       - 'scripts/check-proxy-upstreams.py'
       - 'package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay'
       - 'package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay'
+      - 'package/luci-app-upnp-nat-relay/Makefile'
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
+      - 'VERSION'
       - 'tests/**'
   schedule:
     - cron: '23 3 * * 1'
@@ -42,6 +46,7 @@ jobs:
           bash tests/runtime-hot-apply-contract.sh
           bash tests/nft-atomic-rebuild.sh
           bash tests/openclash-inbound-bypass-unsupported.sh
+          bash tests/openclash-remove-plugin-rules.sh
           bash tests/openclash-status-cache-freshness.sh
           bash tests/log-repeat-suppression.sh
           bash tests/log-output-bounded.sh
@@ -52,6 +57,7 @@ jobs:
           bash tests/network-cache-age.sh
           bash tests/network-auto-detect-throttle.sh
           bash tests/package-version-contract.sh
+          bash tests/apk-metadata-contract.sh
           bash tests/dry-run-readonly.sh
           bash tests/dry-run-grace.sh
           bash tests/subnet-restriction-fail-closed.sh

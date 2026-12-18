@@ -12,7 +12,7 @@
 
 ## 1. 矩阵配置
 
-- OpenWrt：`openwrt/rootfs:x86_64-24.10.8`，真实 `uhttpd`、`rpcd`、LuCI。容器运行在独立 bridge 网络命名空间，只把 uhttpd 端口发布到宿主机 `127.0.0.1`；LuCI 与插件依赖在镜像构建阶段装好（`tests/real-luci-ui.Dockerfile`），运行期容器不联网装包。
+- OpenWrt：`openwrt/rootfs:x86_64-24.10.8`，真实 `uhttpd`、`rpcd`、LuCI。容器运行在独立 bridge 网络命名空间，只把 uhttpd 端口发布到宿主机 `127.0.0.1`；LuCI 与插件依赖（以及非 `bootstrap-only` 时的 Aurora 主题）在镜像构建阶段从宿主机下载的本地 ipk 离线装好（`tests/real-luci-ui.Dockerfile`），运行期容器不联网取包、不安装任何包。
 - 浏览器：Playwright `1.55.0`；工作流安装并记录实际 Chrome/Chromium 版本。
 - 语言：`en`、`zh_cn`。完整双语矩阵两种语言都必须有终态报告。
 - 默认主题集：`all`，六种模式；用于标准 CI。

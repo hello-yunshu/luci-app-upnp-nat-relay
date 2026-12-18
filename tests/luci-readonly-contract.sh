@@ -41,5 +41,47 @@ grep -q 'callServiceStop' "$SETTINGS" || {
 	failed=1
 }
 
+# requireSuccess 必须把后端的可读 message 与 error 代码拼接，不能只显示代码。
+UTILS="$ROOT/package/luci-app-upnp-nat-relay/htdocs/luci-static/resources/upnp-nat-relay/utils.js"
+if command -v node >/dev/null 2>&1; then
+	if ! UTILS_JS="$UTILS" node - <<'NODE'
+const fs = require('fs');
+const source = fs.readFileSync(process.env.UTILS_JS, 'utf8');
+const match = source.match(/function requireSuccess\(result\) \{[\s\S]*?\n\}/);
+if (!match) {
+	console.error('FAIL: utils.js no longer defines requireSuccess as a top-level function');
+	process.exit(1);
+}
+const requireSuccess = new Function('_', match[0] + '\nreturn requireSuccess;')(s => s);
+function expectError(input, want) {
+	let got = null;
+	try { requireSuccess(input); } catch (e) { got = e.message; }
+	if (got !== want) {
+		console.error(`FAIL: requireSuccess(${JSON.stringify(input)}) -> ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+		process.exit(1);
+	}
+}
+expectError({ success: false, error: 'setup_interface_failed', message: 'Interface setup failed' },
+	'Interface setup failed (setup_interface_failed)');
+expectError({ success: false, error: 'missing_required_config' }, 'missing_required_config');
+expectError({ success: false, message: 'Only readable text' }, 'Only readable text');
+expectError({ success: false, error: 'same', message: 'same' }, 'same');
+expectError({ success: false }, 'service action failed');
+expectError(null, 'service action failed');
+const ok = requireSuccess({ success: true, value: 1 });
+if (!ok || ok.value !== 1) {
+	console.error('FAIL: requireSuccess rejected a success:true result');
+	process.exit(1);
+}
+console.log('PASS: requireSuccess joins backend message with error code');
+NODE
+	then
+		echo 'FAIL: requireSuccess message joining contract failed' >&2
+		failed=1
+	fi
+else
+	echo 'SKIP: node not available; requireSuccess message joining check skipped'
+fi
+
 [ "$failed" -eq 0 ] || exit 1
 echo 'PASS: read-only pages hide the default save bar and wizard/settings results are reported truthfully'

@@ -63,11 +63,11 @@ case "$status" in
 	200|302|403) ;;
 	*)
 		echo "LuCI is not reachable on 127.0.0.1:$PORT (last HTTP status: '${status:-none}')" >&2
-		docker exec "$CONTAINER" sh -c '
+		docker exec -e "UPNP_DIAG_PORT=$PORT" "$CONTAINER" sh -c '
 			echo "--- logread ---"; logread | tail -80
 			echo "--- ps ---"; ps w
 			echo "--- listening sockets (tcp/tcp6) ---"; cat /proc/net/tcp /proc/net/tcp6
-			echo "--- in-container curl ---"; curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:18083/cgi-bin/luci/ || true
+			echo "--- in-container curl ---"; curl -sS -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:${UPNP_DIAG_PORT}/cgi-bin/luci/" || true
 			echo "--- uci show uhttpd ---"; uci show uhttpd
 			echo "--- ip addr/route ---"; ip addr; ip route
 			echo "--- nft ruleset ---"; nft list ruleset | head -100
