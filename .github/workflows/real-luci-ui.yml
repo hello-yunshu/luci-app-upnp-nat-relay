@@ -140,6 +140,14 @@ jobs:
         timeout-minutes: 25
         run: |
           set -euo pipefail
+          # 容器只有 loopback 配置，dnsmasq 会把 /etc/resolv.conf 改成指向自己却
+          # 无人可转发，opkg 因此报 wget returned 4。这里停掉 dnsmasq 并写入
+          # Docker 内置解析器（127.0.0.11），让容器能访问 downloads.openwrt.org。
+          docker exec upnp-ui-gate sh -c '
+            /etc/init.d/dnsmasq stop 2>/dev/null || true
+            printf "nameserver 127.0.0.11\nnameserver 1.1.1.1\n" > /etc/resolv.conf
+            cat /etc/resolv.conf
+          '
           start_opkg_task() {
             local task="$1"
             case "$task" in
