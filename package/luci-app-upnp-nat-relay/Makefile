@@ -68,7 +68,7 @@ define Build/Compile
 	grep -q '^SCRIPT_VERSION="$(PKG_VERSION)"$$' $(PKG_BUILD_DIR)/root/usr/bin/upnp-nat-relay || { echo "ERROR: SCRIPT_VERSION was not stamped with $(PKG_VERSION)" >&2; exit 1; }
 	grep -q '^RPCD_VERSION="$(PKG_VERSION)"$$' $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/upnp_nat_relay || { echo "ERROR: RPCD_VERSION was not stamped with $(PKG_VERSION)" >&2; exit 1; }
 	grep -q '$(PKG_VERSION)-r$(PKG_RELEASE)' $(PKG_BUILD_DIR)/htdocs/luci-static/resources/upnp-nat-relay/utils.js || { echo "ERROR: FOOTER_VERSION was not stamped with $(PKG_VERSION)-r$(PKG_RELEASE)" >&2; exit 1; }
-	if grep -rq '@PKG_VERSION@\|@PKG_FULL_VERSION@' $(PKG_BUILD_DIR)/root $(PKG_BUILD_DIR)/htdocs; then echo "ERROR: unsubstituted version placeholder left in the package payload" >&2; exit 1; fi
+	if grep -rq -e '@PKG_VERSION@' -e '@PKG_FULL_VERSION@' $(PKG_BUILD_DIR)/root $(PKG_BUILD_DIR)/htdocs; then echo "ERROR: unsubstituted version placeholder left in the package payload" >&2; exit 1; fi
 endef
 
 define Package/luci-app-upnp-nat-relay/install
