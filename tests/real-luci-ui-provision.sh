@@ -32,7 +32,7 @@ docker exec "$CONTAINER" sh -c "
 		/www/luci-static/resources/upnp-nat-relay/utils.js
 	uci set upnp_nat_relay.main.enabled='0'
 	uci commit upnp_nat_relay
-	uci set uhttpd.main.listen_http='0.0.0.0:$PORT'
+	uci set uhttpd.main.listen_http='127.0.0.1:$PORT'
 	uci set uhttpd.main.listen_https=''
 	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci set luci.main.lang='$LANG_CODE'
