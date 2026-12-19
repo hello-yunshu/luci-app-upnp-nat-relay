@@ -7,7 +7,7 @@ name: Real LuCI UI Gate
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release-candidate/**']
     paths:
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
       - 'package/luci-app-upnp-nat-relay/root/**'
