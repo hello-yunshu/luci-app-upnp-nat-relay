@@ -17,6 +17,7 @@ on:
       - '.github/workflows/real-luci-ui.yml'
       - 'VERSION'
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
       - 'package/luci-app-upnp-nat-relay/root/**'
@@ -56,11 +57,12 @@ concurrency:
 
 jobs:
   real-luci-ui:
+    if: ${{ github.event.action != 'labeled' || github.event.label.name == 'ui-full-matrix' }}
     uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/reusable-real-luci-ui.yml@real-luci-ui-gate-v1
     with:
       suite: upnp
-      mode: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
-      language: ${{ github.event_name == 'pull_request' && 'auto' || inputs.language || 'all' }}
+      mode: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ui-full-matrix')) && 'smoke' || 'full' }}
+      language: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ui-full-matrix')) && 'auto' || inputs.language || 'all' }}
       theme_set: ${{ inputs.theme_set || 'all' }}
       scope: ${{ inputs.scope || 'full' }}
       timeout_minutes: 90
