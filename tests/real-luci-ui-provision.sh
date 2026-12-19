@@ -7,6 +7,12 @@ LANG_CODE="${UPNP_UI_LANG:-en}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$ROOT/package/luci-app-upnp-nat-relay"
 
+# The relay lifecycle/OpenClash shell contracts live in proxy-compatibility.yml.
+# Keep the repository's own script syntax assertion here so the UI gate does not
+# lose it when the duplicated contract step is removed from the workflow.
+sh -n "$PKG/root/usr/bin/upnp-nat-relay"
+sh -n "$PKG/root/etc/init.d/upnp_nat_relay"
+
 command -v docker >/dev/null || { echo 'missing host command: docker' >&2; exit 1; }
 docker exec "$CONTAINER" sh -c 'set -eu; for command in bash jq curl ubus uci openssl; do command -v "$command" >/dev/null; done'
 
