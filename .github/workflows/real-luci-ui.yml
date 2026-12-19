@@ -52,12 +52,17 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: Real LuCI UI Gate-refs/pull/9/merge-dc04a76d730fcc4560a6c89eaa258032f159fe42
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  cancel-probe:
-    if: ${{ false }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: true
+  real-luci-ui:
+    if: ${{ github.event.action != 'labeled' || github.event.label.name == 'ui-full-matrix' }}
+    uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/reusable-real-luci-ui.yml@real-luci-ui-gate-v1
+    with:
+      suite: upnp
+      mode: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ui-full-matrix')) && 'smoke' || 'full' }}
+      language: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ui-full-matrix')) && 'auto' || inputs.language || 'all' }}
+      theme_set: ${{ inputs.theme_set || 'all' }}
+      scope: ${{ inputs.scope || 'full' }}
+      timeout_minutes: 90
