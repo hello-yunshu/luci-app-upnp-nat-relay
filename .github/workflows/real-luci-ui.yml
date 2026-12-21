@@ -15,6 +15,10 @@ on:
       - 'package/luci-app-upnp-nat-relay/Makefile'
       - 'tests/real-luci-ui*'
       - '.github/workflows/real-luci-ui.yml'
+      - 'metadata/**'
+      - 'scripts/openwrt_targets.py'
+      - 'scripts/watch_openwrt_releases.py'
+      - '.github/workflows/watch-openwrt-releases.yml'
       - 'VERSION'
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -24,6 +28,10 @@ on:
       - 'package/luci-app-upnp-nat-relay/po/**'
       - 'tests/real-luci-ui*'
       - '.github/workflows/real-luci-ui.yml'
+      - 'metadata/**'
+      - 'scripts/openwrt_targets.py'
+      - 'scripts/watch_openwrt_releases.py'
+      - '.github/workflows/watch-openwrt-releases.yml'
   schedule:
     - cron: '29 19 * * *'
   workflow_dispatch:
