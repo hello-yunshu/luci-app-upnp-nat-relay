@@ -505,7 +505,7 @@ return view.extend({
 		]) : null;
 		var resetGuideButton = basicGuideSeen && canPersistGuide ? E('button', {
 			'type': 'button',
-			'class': 'cbi-button cbi-button-reset',
+			'class': 'btn cbi-button cbi-button-action',
 			'data-ubr-guide-reset': '1'
 		}, [ _('Show beginner guide again') ]) : null;
 		if (resetGuideButton) {
@@ -545,7 +545,7 @@ return view.extend({
 					: null;
 				var resetField = resetRow && resetRow.querySelector ? resetRow.querySelector('.cbi-value-field') : null;
 				if (resetField)
-					resetField.appendChild(resetGuideButton);
+					resetField.insertBefore(resetGuideButton, resetField.firstChild);
 			}
 			return utils.renderWithFooter(rendered, utils.FOOTER_OPTIONS);
 		});

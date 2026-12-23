@@ -50,6 +50,7 @@ grep -q "guideVisible ? null : E('p'" "$OVERVIEW" || fail 'overview status banne
 grep -q "upnp-nat-relay.onboarding as onboarding" "$SETTINGS" || fail 'settings does not load onboarding state'
 grep -q "data-ubr-guide-dismiss" "$SETTINGS" || fail 'settings guide has no hide control'
 grep -q "data-ubr-guide-reset" "$SETTINGS" || fail 'settings has no show-guide-again control'
+grep -q 'insertBefore(resetGuideButton, resetField.firstChild)' "$SETTINGS" || fail 'show-guide-again button must render above its native description'
 grep -q "_guide_reset" "$SETTINGS" || fail 'settings reset field missing'
 grep -q "utils.pageUrl('wizard')" "$SETTINGS" || fail 'settings guide link is not an absolute LuCI URL'
 if grep -q "'href': 'wizard'" "$SETTINGS"; then
