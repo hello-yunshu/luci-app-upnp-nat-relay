@@ -1170,7 +1170,7 @@ msgstr ""
 msgid "Proxy software is installed, but its service is not running."
 msgstr ""
 
-msgid "Read-only probe of installed proxy software (7 common packages; only OpenClash has a dedicated runtime exemption check) and its runtime prerouting rules. The relay never modifies proxy configuration."
+msgid "Read-only check of installed proxy software and whether it may intercept inbound mappings (supports 7 common packages; only OpenClash can confirm an exemption). The relay never modifies proxy configuration."
 msgstr ""
 
 msgid "Reading installed proxy software and the live prerouting ruleset"

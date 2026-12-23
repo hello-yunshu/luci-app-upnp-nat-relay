@@ -458,7 +458,7 @@ return view.extend({
 		s.anonymous = true;
 
 		o = s.option(form.DummyValue, '_proxy_compat', _('Compatibility status'),
-			_('Read-only probe of installed proxy software (7 common packages; only OpenClash has a dedicated runtime exemption check) and its runtime prerouting rules. The relay never modifies proxy configuration.'));
+			_('Read-only check of installed proxy software and whether it may intercept inbound mappings (supports 7 common packages; only OpenClash can confirm an exemption). The relay never modifies proxy configuration.'));
 		o.cfgvalue = function() { return ''; };
 
 		s = m.section(form.TypedSection, 'service', _('Logging'));
