@@ -51,6 +51,7 @@ jobs:
           bash tests/fw4-detection-timeout.sh
           bash tests/network-cache-age.sh
           bash tests/network-auto-detect-throttle.sh
+          bash tests/release-package-version-contract.sh
 
   upstream-drift:
     runs-on: ubuntu-latest

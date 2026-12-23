@@ -162,6 +162,8 @@ jobs:
         working-directory: ${{ env.SDKDIR }}
         run: |
           cp -r "$GITHUB_WORKSPACE/$REPO_NAME/package/$PKG_NAME" ./package/
+          # Makefile reads ../../VERSION relative to package/luci-app-upnp-nat-relay/.
+          cp "$GITHUB_WORKSPACE/$REPO_NAME/VERSION" ./VERSION
 
       - name: Configure
         working-directory: ${{ env.SDKDIR }}
@@ -204,6 +206,14 @@ jobs:
           if [ -z "$package_files" ]; then
             echo "::error::No ${PKG_NAME} .${{ matrix.pkgtype }} package was produced"
             find ./bin/ -type f -name "*.${{ matrix.pkgtype }}" -print
+            exit 1
+          fi
+          expected_version="$(cat "$GITHUB_WORKSPACE/$REPO_NAME/VERSION")"
+          expected_release="$(grep '^PKG_RELEASE:=' "$GITHUB_WORKSPACE/$REPO_NAME/package/$PKG_NAME/Makefile" | cut -d= -f2)"
+          expected_tag="${expected_version}-r${expected_release}"
+          if ! printf '%s\n' "$package_files" | grep -q -- "$expected_tag"; then
+            echo "::error::Package filename is missing expected version ${expected_tag}"
+            printf '%s\n' "$package_files"
             exit 1
           fi
           printf '%s\n' "$package_files" | while IFS= read -r file; do
