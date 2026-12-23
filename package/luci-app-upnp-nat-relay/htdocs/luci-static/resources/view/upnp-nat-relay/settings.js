@@ -458,7 +458,7 @@ return view.extend({
 		s.anonymous = true;
 
 		o = s.option(form.DummyValue, '_proxy_compat', _('Compatibility status'),
-			_('Read-only probe of installed proxy software and its runtime prerouting rules. The relay never modifies proxy configuration.'));
+			_('Read-only probe of installed proxy software and its runtime prerouting rules. Supports OpenClash, PassWall, PassWall2, HomeProxy, Nikki, SSR Plus+, and Mihomo (7 proxy packages); only OpenClash has a dedicated runtime exemption check. The relay never modifies proxy configuration.'));
 		o.cfgvalue = function() { return ''; };
 
 		s = m.section(form.TypedSection, 'service', _('Logging'));
@@ -530,7 +530,7 @@ return view.extend({
 				: null;
 			var field = row && row.querySelector ? row.querySelector('.cbi-value-field') : null;
 			if (field)
-				field.appendChild(widget.node);
+				field.insertBefore(widget.node, field.firstChild);
 			if (guideCard) {
 				var firstSection = rendered && rendered.querySelector ? rendered.querySelector('.cbi-section') : null;
 				if (firstSection && firstSection.parentNode)
