@@ -390,7 +390,7 @@ return view.extend({
 				return results[0];
 			return {
 				proxy: results[1],
-				guide: results[2] || { seen: [], setupDone: false }
+				guide: results[2] || { seen: [], setupDone: false, replay: false }
 			};
 		});
 	},
@@ -403,7 +403,7 @@ return view.extend({
 				utils.errorPanel(_('Unable to load configuration'), _('Retry the page; if it keeps failing, check the service log.'), data._loadError)
 			]);
 		var proxyResult = data && data.proxy ? data.proxy : null;
-		var guideState = data && data.guide ? data.guide : { seen: [], setupDone: false };
+		var guideState = data && data.guide ? data.guide : { seen: [], setupDone: false, replay: false };
 		var canPersistGuide = !(typeof L !== 'undefined' && L.hasViewPermission && L.hasViewPermission() === false);
 		var seenGuides = onboarding.parseSeen(guideState.seen);
 		var basicGuideSeen = onboarding.isSeen(seenGuides, onboarding.BASIC_GUIDE_ID);

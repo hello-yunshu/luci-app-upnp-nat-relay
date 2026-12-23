@@ -162,7 +162,7 @@ return view.extend({
 			var status = results[0] || {};
 			status._proxyCompatCurrent = results[2] && results[2].proxyCompatibilityCurrent
 				? results[2].proxyCompatibilityCurrent : null;
-			status._guide = results[3] || { seen: [], setupDone: false };
+			status._guide = results[3] || { seen: [], setupDone: false, replay: false };
 			return status;
 		}).catch(utils.loadFailed('overview'));
 	},
@@ -191,11 +191,10 @@ return view.extend({
 		container.appendChild(E('h2', { 'name': 'content' }, _('Overview')));
 
 		var isStarting = running && lastResult === 'starting';
-		var guideState = status._guide || { seen: [], setupDone: false };
+		var guideState = status._guide || { seen: [], setupDone: false, replay: false };
 		var canPersistGuide = !(typeof L !== 'undefined' && L.hasViewPermission && L.hasViewPermission() === false);
 		var seenGuides = onboarding.parseSeen(guideState.seen);
 		var basicGuideSeen = onboarding.isSeen(seenGuides, onboarding.BASIC_GUIDE_ID);
-		var guideVisible = !basicGuideSeen;
 		var dryRun = uci.get('upnp_nat_relay', 'main', 'dry_run') === '1';
 		var lastSyncKnown = lastSync && lastSync !== '-';
 		var setupDone = guideState.setupDone || running || lastSyncKnown ||
@@ -312,6 +311,16 @@ return view.extend({
 				text: _('After the first sync completes, check the synced mapping count here.'),
 				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
+		}
+
+		var replayGuide = !!guideState.replay;
+		var guideComplete = step1.state === 'done' && step2.state === 'done' && step3.state === 'done';
+		var guideVisible = replayGuide || (!basicGuideSeen && !(guideComplete && canPersistGuide));
+
+		if (!replayGuide && !basicGuideSeen && guideComplete && canPersistGuide) {
+			onboarding.markSeen(onboarding.BASIC_GUIDE_ID, seenGuides).catch(function(error) {
+				console.error('upnp-nat-relay: onboarding state save failed', error);
+			});
 		}
 
 		var guideNext = step1.state !== 'done' ? step1 : (step2.state !== 'done' ? step2 : step3);
