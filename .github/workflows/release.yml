@@ -17,7 +17,6 @@ concurrency:
 
 permissions:
   contents: write
-  actions: write
 
 env:
   SDKDIR: /builder
@@ -324,18 +323,6 @@ jobs:
             release/ipk/*.ipk
             release/apk/*.apk
             release/sha256sums.txt
-      - name: Trigger README sync
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="v${{ needs.check-version.outputs.version }}-${{ needs.check-version.outputs.release }}"
-          api="${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY"
-          payload="$(jq -nc --arg tag "$TAG" '{ref:"main",inputs:{tag:$tag,mode:"sync",dry_run:false}}')"
-          curl -fsS -X POST -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "$api/actions/workflows/release-readme-sync.yml/dispatches" --data "$payload" >/dev/null
-          echo "Triggered README sync for ${TAG}"
       - name: Trigger unified feed refresh
         env:
           GH_TOKEN: ${{ secrets.FEED_DISPATCH_TOKEN }}
