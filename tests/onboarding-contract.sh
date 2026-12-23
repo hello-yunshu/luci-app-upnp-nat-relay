@@ -30,13 +30,30 @@ grep -q "upnp-nat-relay.onboarding as onboarding" "$OVERVIEW" || fail 'overview 
 grep -q 'var guideVisible = !basicGuideSeen;' "$OVERVIEW" || fail 'overview guide visibility does not follow persisted state'
 grep -q "data-ubr-guide-dismiss" "$OVERVIEW" || fail 'overview guide has no hide control'
 grep -q "data-ubr-guide-step" "$OVERVIEW" || fail 'overview guide has no step list'
-grep -q "Complete the setup guide below" "$OVERVIEW" || fail 'overview stopped banner does not point at the guide'
+grep -q 'function pageUrl' "$UTILS" || fail 'shared absolute page URL helper missing'
+grep -q "L.url('admin/services/upnp_nat_relay/'" "$UTILS" || fail 'page URL helper must build a full LuCI URL'
+for target in wizard diagnostics mappings settings; do
+	grep -q "utils.pageUrl('$target')" "$OVERVIEW" || fail "overview guide link is not an absolute LuCI URL: $target"
+done
+if grep -q "action: { href: '[a-z]" "$OVERVIEW"; then
+	fail 'overview still contains a relative guide URL'
+fi
+grep -q "guideVisible ? E('strong'" "$OVERVIEW" || fail 'overview status banner does not switch to compact strong text with the guide'
+grep -q "guideVisible ? null : E('p'" "$OVERVIEW" || fail 'overview status banner still shows its description with the guide'
 
 grep -q "upnp-nat-relay.onboarding as onboarding" "$SETTINGS" || fail 'settings does not load onboarding state'
 grep -q "data-ubr-guide-dismiss" "$SETTINGS" || fail 'settings guide has no hide control'
 grep -q "data-ubr-guide-reset" "$SETTINGS" || fail 'settings has no show-guide-again control'
 grep -q "_guide_reset" "$SETTINGS" || fail 'settings reset field missing'
+grep -q "utils.pageUrl('wizard')" "$SETTINGS" || fail 'settings guide link is not an absolute LuCI URL'
+if grep -q "'href': 'wizard'" "$SETTINGS"; then
+	fail 'settings still contains a relative wizard URL'
+fi
 grep -q 'handleSaveApply: function' "$SETTINGS" || fail 'native save flow was replaced'
+
+if grep -REn "(href|'href'): '(wizard|settings|overview|mappings|diagnostics|network|security)'" "$UI"/*.js "$RES/upnp-nat-relay"/*.js; then
+	fail 'relative LuCI page link found; use utils.pageUrl()'
+fi
 
 grep -q "upnp-nat-relay.onboarding as onboarding" "$WIZARD" || fail 'wizard does not load onboarding module'
 grep -q 'onboarding.setSetupDone()' "$WIZARD" || fail 'wizard does not record setup completion'

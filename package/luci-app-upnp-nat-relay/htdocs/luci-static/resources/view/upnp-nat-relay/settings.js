@@ -500,7 +500,7 @@ return view.extend({
 			]),
 			E('p', { 'class': 'ubr-guide-intro' }, [ _('New to UPnP NAT Relay? Run the setup wizard first to match your downstream router and upstream WAN. This page is for later adjustments.') ]),
 			E('div', { 'class': 'ubr-guide-next-actions' }, [
-				E('a', { 'class': 'btn cbi-button cbi-button-action', 'href': 'wizard' }, [ _('Open Setup Wizard') ])
+				E('a', { 'class': 'btn cbi-button cbi-button-action', 'href': utils.pageUrl('wizard') }, [ _('Open Setup Wizard') ])
 			])
 		]) : null;
 		var resetGuideButton = basicGuideSeen && canPersistGuide ? E('button', {

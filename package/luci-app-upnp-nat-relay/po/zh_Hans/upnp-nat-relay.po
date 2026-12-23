@@ -1382,9 +1382,6 @@ msgstr "从这里开始"
 msgid "You do not need to understand every option. Follow the highlighted step to set up and verify the relay."
 msgstr "不需要先理解所有选项。按高亮标出的下一步操作，即可完成设置并验证中继。"
 
-msgid "Complete the setup guide below, then start the service."
-msgstr "请先按下方引导完成设置，再启动服务。"
-
 msgid "Beginner guide"
 msgstr "新手引导"
 

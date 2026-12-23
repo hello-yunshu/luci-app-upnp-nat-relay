@@ -225,7 +225,7 @@ return view.extend({
 			state: 'action',
 			title: _('Run Setup Wizard'),
 			text: _('Choose the interface facing the downstream router, confirm its IP and gateway, and set the allowed external ports.'),
-			action: { href: 'wizard', label: _('Open Setup Wizard') }
+			action: { href: utils.pageUrl('wizard'), label: _('Open Setup Wizard') }
 		};
 
 		var step2;
@@ -250,7 +250,7 @@ return view.extend({
 				text: lastResult === 'partial'
 					? _('Some DNAT rules failed; existing rules were preserved. Check Logs and sync again.')
 					: _('Check Logs for the failure reason, adjust the configuration or network, then start or sync again.'),
-				action: { href: 'diagnostics', label: _('Open Logs') }
+				action: { href: utils.pageUrl('diagnostics'), label: _('Open Logs') }
 			};
 		} else if (!running) {
 			step2 = {
@@ -273,21 +273,21 @@ return view.extend({
 				state: 'waiting',
 				title: _('Verify synced mappings'),
 				text: _('After the service starts and syncs, check the mapping and external reachability here.'),
-				action: { href: 'mappings', label: _('Open Mappings') }
+				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
 		} else if (dryRun || isDryRunResult) {
 			step3 = {
 				state: 'action',
 				title: _('Dry run mode is enabled'),
 				text: _('Dry run only reads and filters mappings without creating DNAT rules. Turn it off in Settings, then sync again.'),
-				action: { href: 'settings', label: _('Open Settings') }
+				action: { href: utils.pageUrl('settings'), label: _('Open Settings') }
 			};
 		} else if (syncFailed) {
 			step3 = {
 				state: 'waiting',
 				title: _('Verify synced mappings'),
 				text: _('Fix the sync problem first, then check the synced mappings here.'),
-				action: { href: 'mappings', label: _('Open Mappings') }
+				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
 		} else if (syncSucceeded && acceptedCount > 0) {
 			step3 = {
@@ -296,21 +296,21 @@ return view.extend({
 				text: rejectedCount > 0
 					? _('%d mapping(s) are synced and %d rejected. Verify external access from the downstream device.').format(acceptedCount, rejectedCount)
 					: _('%d mapping(s) are synced. Verify external access from the downstream device.').format(acceptedCount),
-				action: { href: 'mappings', label: _('Open Mappings') }
+				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
 		} else if (syncSucceeded) {
 			step3 = {
 				state: 'action',
 				title: _('No mappings synced yet'),
 				text: _('The last sync succeeded, but the downstream router reported no relayed mappings. Confirm UPnP is enabled there and a mapping exists, then run Sync Now.'),
-				action: { href: 'mappings', label: _('Open Mappings') }
+				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
 		} else {
 			step3 = {
 				state: 'waiting',
 				title: _('Verify synced mappings'),
 				text: _('After the first sync completes, check the synced mapping count here.'),
-				action: { href: 'mappings', label: _('Open Mappings') }
+				action: { href: utils.pageUrl('mappings'), label: _('Open Mappings') }
 			};
 		}
 
@@ -391,19 +391,18 @@ return view.extend({
 			])
 		]);
 
+		var bannerTitle = isStarting ? _('Service Starting') : (running ? _('Service Running') : _('Service Stopped'));
+		var bannerText = isStarting ?
+			_('UPnP NAT Relay is starting up. Waiting for first sync...') :
+			(running ?
+				_('UPnP NAT Relay is active and syncing mappings.') :
+				_('UPnP NAT Relay is not running. Click Start to begin.'));
 		var banner = E('div', {
 			'class': 'cbi-section alert-message ' + (running ? 'success' : 'warning'),
 			'role': 'status'
 		}, [
-			E('h3', {},
-				isStarting ? _('Service Starting') : (running ? _('Service Running') : _('Service Stopped'))),
-			E('p', {}, isStarting ?
-				_('UPnP NAT Relay is starting up. Waiting for first sync...') :
-				(running ?
-					_('UPnP NAT Relay is active and syncing mappings.') :
-					(guideVisible ?
-						_('Complete the setup guide below, then start the service.') :
-						_('UPnP NAT Relay is not running. Click Start to begin.'))))
+			guideVisible ? E('strong', {}, [ bannerTitle ]) : E('h3', {}, [ bannerTitle ]),
+			guideVisible ? null : E('p', {}, [ bannerText ])
 		]);
 		container.appendChild(banner);
 		if (guideCard)

@@ -9,6 +9,12 @@ var FOOTER_OPTIONS = {
 	repoUrl: 'https://github.com/hello-yunshu/luci-app-upnp-nat-relay'
 };
 
+/* Build a full LuCI URL for a page in this app. Relative hrefs break when
+ * Overview is opened through the parent menu alias URL without /overview. */
+function pageUrl(page) {
+	return L.url('admin/services/upnp_nat_relay/' + page);
+}
+
 function safeApply() {
 	return uci.apply().catch(function(e) {
 		var message = e && e.message ? e.message : String(e);
@@ -250,6 +256,7 @@ function renderWithFooter(rendered, options) {
 }
 
 return baseclass.extend({
+	pageUrl: pageUrl,
 	safeApply: safeApply,
 	setBusy: setBusy,
 	resetBusy: resetBusy,

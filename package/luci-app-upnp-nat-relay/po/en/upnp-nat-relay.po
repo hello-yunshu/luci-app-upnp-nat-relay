@@ -1382,9 +1382,6 @@ msgstr "Start here"
 msgid "You do not need to understand every option. Follow the highlighted step to set up and verify the relay."
 msgstr "You do not need to understand every option. Follow the highlighted step to set up and verify the relay."
 
-msgid "Complete the setup guide below, then start the service."
-msgstr "Complete the setup guide below, then start the service."
-
 msgid "Beginner guide"
 msgstr "Beginner guide"
 
