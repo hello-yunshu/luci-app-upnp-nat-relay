@@ -147,7 +147,7 @@ async function capture(page, theme, route, width, height, view) {
 			const footerMark = footer && footer.querySelector('.ys-tool-footer-mark');
 			const footerSocial = footer && footer.querySelector('.ys-tool-footer-link.github');
 			const footerLabel = footerSocial && footerSocial.querySelector('.ys-tool-footer-link-label');
-			const footerCssFresh = assets.some(src => src.includes('upnp-nat-relay.css') && src.includes('ui=footer-pm-match-1'));
+			const footerCssFresh = assets.some(src => src.includes('upnp-nat-relay.css') && src.includes('ui=footer-pm-match-7'));
 			const footerMarkHeight = footerMark ? footerMark.getBoundingClientRect().height : null;
 			const footerSocialRect = footerSocial && footerSocial.getBoundingClientRect();
 			const footerLabelRect = footerLabel && footerLabel.getBoundingClientRect();

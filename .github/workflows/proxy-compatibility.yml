@@ -40,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/runtime-hot-apply-contract.sh
+          bash tests/onboarding-contract.sh
           bash tests/nft-atomic-rebuild.sh
           bash tests/openclash-inbound-bypass-unsupported.sh
           bash tests/openclash-status-cache-freshness.sh
