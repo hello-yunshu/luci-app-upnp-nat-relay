@@ -45,7 +45,13 @@ if grep -q "action: { href: '[a-z]" "$OVERVIEW"; then
 	fail 'overview still contains a relative guide URL'
 fi
 grep -q "guideVisible ? E('strong'" "$OVERVIEW" || fail 'overview status banner does not switch to compact strong text with the guide'
-grep -q "guideVisible ? null : E('p'" "$OVERVIEW" || fail 'overview status banner still shows its description with the guide'
+grep -q 'var bannerChildren = \[' "$OVERVIEW" || fail 'overview status banner must assemble children conditionally'
+grep -q 'if (!guideVisible)' "$OVERVIEW" || fail 'overview status banner description is not gated by guide visibility'
+if grep -q "? null : E('p'" "$OVERVIEW"; then
+	fail 'overview passes a null banner child into E(), which renders literal null text'
+fi
+grep -q 'callApplyUci' "$UTILS" || fail 'shared apply does not confirm immediately after uci apply'
+grep -q 'callConfirmUci' "$UTILS" || fail 'shared apply is missing explicit UCI confirm'
 
 grep -q "upnp-nat-relay.onboarding as onboarding" "$SETTINGS" || fail 'settings does not load onboarding state'
 grep -q "data-ubr-guide-dismiss" "$SETTINGS" || fail 'settings guide has no hide control'

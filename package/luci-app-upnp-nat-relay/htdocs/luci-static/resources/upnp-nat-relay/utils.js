@@ -1,8 +1,12 @@
 'use strict';
 'require uci';
+'require rpc';
 'require baseclass';
 
 var FOOTER_VERSION = '@PKG_FULL_VERSION@';
+
+var callApplyUci = rpc.declare({ object: 'uci', method: 'apply', params: [ 'timeout', 'rollback' ], reject: true });
+var callConfirmUci = rpc.declare({ object: 'uci', method: 'confirm', reject: true });
 
 var FOOTER_OPTIONS = {
 	project: _('UPnP NAT Relay'),
@@ -16,10 +20,23 @@ function pageUrl(page) {
 }
 
 function safeApply() {
-	return uci.apply().catch(function(e) {
+	/* Confirm right after apply: several views reload shortly after a save,
+	 * which cancels LuCI's delayed confirm timer and lets the change roll
+	 * back after the rollback timeout. */
+	return callApplyUci(30, true).then(function(code) {
+		if (code === 5)
+			return false;
+		if (code !== 0)
+			throw new Error(_('Unable to verify the applied configuration. Reload and try again.'));
+		return callConfirmUci().then(function(confirmCode) {
+			if (confirmCode !== 0)
+				throw new Error(_('Unable to verify the applied configuration. Reload and try again.'));
+			return true;
+		});
+	}, function(e) {
 		var message = e && e.message ? e.message : String(e);
 		if (e === 5 || /\bubus code 5\b/.test(message) || /No data|未收到数据/.test(message))
-			return;
+			return false;
 		throw e;
 	});
 }

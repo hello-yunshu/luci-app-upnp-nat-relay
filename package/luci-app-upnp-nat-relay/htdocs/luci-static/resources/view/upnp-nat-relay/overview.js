@@ -406,13 +406,15 @@ return view.extend({
 			(running ?
 				_('UPnP NAT Relay is active and syncing mappings.') :
 				_('UPnP NAT Relay is not running. Click Start to begin.'));
+		var bannerChildren = [
+			guideVisible ? E('strong', {}, [ bannerTitle ]) : E('h3', {}, [ bannerTitle ])
+		];
+		if (!guideVisible)
+			bannerChildren.push(E('p', {}, [ bannerText ]));
 		var banner = E('div', {
 			'class': 'cbi-section alert-message ' + (running ? 'success' : 'warning'),
 			'role': 'status'
-		}, [
-			guideVisible ? E('strong', {}, [ bannerTitle ]) : E('h3', {}, [ bannerTitle ]),
-			guideVisible ? null : E('p', {}, [ bannerText ])
-		]);
+		}, bannerChildren);
 		container.appendChild(banner);
 		if (guideCard)
 			container.appendChild(guideCard);
