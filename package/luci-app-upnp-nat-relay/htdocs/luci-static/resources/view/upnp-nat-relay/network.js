@@ -383,7 +383,7 @@ return view.extend({
 
 		/* 结果在多少秒内算“够新”：够新就不再自动检测，反复打开页面、多标签页
 		 * 都直接复用刚测过的结果。手动点「检测」不受这个限制，永远强制重测。 */
-		var AUTO_DETECT_MAX_AGE = 15;
+		var AUTO_DETECT_MAX_AGE = 300;
 		var autoDetectIsFresh = function() {
 			if (!hasNetCheckData())
 				return false;
@@ -865,7 +865,7 @@ return view.extend({
 		};
 
 		/* 打开页面自动跑一次检测：状态区直接出结果，用户不用先点“检测”才看到信息。
-		 * 但结果够新（15 秒内）就直接复用，反复打开/刷新页面、多标签页不会一直重复探测；
+		 * 但结果够新（5 分钟内）就直接复用，反复打开/刷新页面、多标签页不会一直重复探测；
 		 * 没有缓存或缓存对不上当前配置时才显示“检测中”并重新测。 */
 		var skipAutoDetect = autoDetectIsFresh();
 		if (!skipAutoDetect)

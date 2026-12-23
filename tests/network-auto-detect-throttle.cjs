@@ -1,6 +1,6 @@
 'use strict';
 /* network.js 自动检测节流的行为测试（纯 Node，无需 LuCI/浏览器）：
- *   1. 缓存够新（age < 15s）→ 不自动检测，状态区直接显示结果
+ *   1. 缓存够新（age < 300s，5 分钟）→ 不自动检测，状态区直接显示结果
  *   2. 缓存过期 / 缺失 / 快照对不上当前配置 → 自动检测一次，返回后原位刷新
  *   3. 手动「检测」按钮不受节流限制，永远强制重测
  */
@@ -237,6 +237,8 @@ async function manualDetectScenario() {
 	let all = true;
 
 	all = await scenario('缓存 5s：跳过自动检测，直接显示结果', payload(5), 0, true) && all;
+	all = await scenario('缓存 299s（未满 5 分钟）：跳过自动检测', payload(299), 0, true) && all;
+	all = await scenario('缓存 300s（满 5 分钟）：自动检测一次并原位刷新', payload(300), 1, true) && all;
 	all = await scenario('缓存 600s：自动检测一次并原位刷新', payload(600), 1, true) && all;
 	all = await scenario('无缓存：自动检测一次', { cached: 0, updated_at: '' }, 1, true) && all;
 
