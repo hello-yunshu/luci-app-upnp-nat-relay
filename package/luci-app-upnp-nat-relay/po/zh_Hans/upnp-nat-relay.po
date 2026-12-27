@@ -1438,3 +1438,12 @@ msgstr "已填入“%s”，请点击“保存并应用”生效。"
 
 msgid "not recommended; may not match real WAN traffic"
 msgstr "不推荐，可能收不到公网流量"
+
+msgid "Normal"
+msgstr "正常"
+
+msgid "nftables"
+msgstr "nftables"
+
+msgid "miniupnpc"
+msgstr "miniupnpc"

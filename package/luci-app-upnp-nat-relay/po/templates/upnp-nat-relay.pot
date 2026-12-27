@@ -1427,3 +1427,12 @@ msgstr ""
 
 msgid "not recommended; may not match real WAN traffic"
 msgstr ""
+
+msgid "Normal"
+msgstr ""
+
+msgid "nftables"
+msgstr ""
+
+msgid "miniupnpc"
+msgstr ""

@@ -1438,3 +1438,12 @@ msgstr "Filled \"%s\". Click \"Save & Apply\" to apply."
 
 msgid "not recommended; may not match real WAN traffic"
 msgstr "not recommended; may not match real WAN traffic"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "nftables"
+msgstr "nftables"
+
+msgid "miniupnpc"
+msgstr "miniupnpc"
