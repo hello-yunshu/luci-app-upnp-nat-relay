@@ -1447,3 +1447,12 @@ msgstr "nftables"
 
 msgid "miniupnpc"
 msgstr "miniupnpc"
+
+msgid "It is NOT recommended to synchronize sensitive ports such as 80, 443, 22, 53, 445, 3389. These are commonly used for web servers, SSH, DNS, file sharing, and remote desktop."
+msgstr "不建议同步 80、443、22、53、445、3389 等敏感端口。这些端口常用于 Web 服务、SSH、DNS、文件共享和远程桌面。"
+
+msgid "It is NOT recommended to use 1-65535 as the allowed port range. This would effectively create a DMZ, which defeats the purpose of this plugin."
+msgstr "不建议将 1-65535 设为允许的端口范围。这相当于开放整个 DMZ，违背本插件的设计目的。"
+
+msgid "The read interface is only for reading UPnP mappings from the downstream router. It should NOT have a default gateway, DNS, or be bridged with the main LAN."
+msgstr "读取接口仅用于从下游路由器读取 UPnP 映射。不应为它配置默认网关、DNS，也不要将其与主 LAN 桥接。"
