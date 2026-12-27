@@ -1400,3 +1400,30 @@ msgstr ""
 
 msgid "Back to overview"
 msgstr ""
+
+msgid "Consistent with default route"
+msgstr ""
+
+msgid "Configured: %s · Default route egress: %s"
+msgstr ""
+
+msgid "Upstream WAN mismatch"
+msgstr ""
+
+msgid "No default route detected; cannot verify the upstream WAN interface."
+msgstr ""
+
+msgid "Configured \"%s\" resolves to \"%s\", but the current default route egress is \"%s\". Public port forwarding will not reach the downstream router."
+msgstr ""
+
+msgid "Only fills the form; click \"Save & Apply\" to take effect."
+msgstr ""
+
+msgid "Fill \"%s\""
+msgstr ""
+
+msgid "Filled \"%s\". Click \"Save & Apply\" to apply."
+msgstr ""
+
+msgid "not recommended; may not match real WAN traffic"
+msgstr ""
