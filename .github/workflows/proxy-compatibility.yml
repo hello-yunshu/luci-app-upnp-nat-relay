@@ -8,6 +8,7 @@ on:
       - 'scripts/check-proxy-upstreams.py'
       - 'package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay'
       - 'package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay'
+      - 'package/luci-app-upnp-nat-relay/root/usr/libexec/rpcd/upnp_nat_relay'
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
       - 'tests/**'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'scripts/check-proxy-upstreams.py'
       - 'package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay'
       - 'package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay'
+      - 'package/luci-app-upnp-nat-relay/root/usr/libexec/rpcd/upnp_nat_relay'
       - 'package/luci-app-upnp-nat-relay/htdocs/**'
       - 'tests/**'
   schedule:
@@ -35,6 +37,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: ShellCheck runtime scripts
+        run: |
+          shellcheck -s sh -S error \
+            package/luci-app-upnp-nat-relay/root/usr/bin/upnp-nat-relay \
+            package/luci-app-upnp-nat-relay/root/etc/init.d/upnp_nat_relay \
+            package/luci-app-upnp-nat-relay/root/usr/libexec/rpcd/upnp_nat_relay
       - name: Run firewall and proxy adapter contracts
         shell: bash
         run: |
